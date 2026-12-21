@@ -2,7 +2,9 @@
 
 **Repository:** C:\Users\hp\Desktop\Vivekanand\Accio
 **Last updated:** 21 December 2026
-**Git status:** Initialized, commit ff179c6 (root commit)
+**Git status:** Initialized, 2 commits, pushed to GitHub
+**Remote:** https://github.com/vivekanandks/tomato-ads-intelligence-dev.git (private)
+**Last commit hash:** b89c6df
 
 ---
 
@@ -198,6 +200,7 @@ The metric_spec.md explicitly flags: which revenue (GMV), which attribution wind
 | Date | Session | Summary |
 |---|---|---|
 | 21 Dec | Initial | Read handoff, inspected dataset, completed data audit, created all documentation (AGENTS.md, README.md, docs/*, project-management/*) |
+| 21 Dec | Git init + push | Initialized local git repo, made 2 commits, pushed to private GitHub repo at https://github.com/vivekanandks/tomato-ads-intelligence-dev.git |
 
 ---
 
