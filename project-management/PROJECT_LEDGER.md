@@ -2,7 +2,7 @@
 
 **Repository:** C:\Users\hp\Desktop\Vivekanand\Accio
 **Last updated:** 21 December 2026
-**Git status:** Not a git repository (no commits yet)
+**Git status:** Initialized, commit ff179c6 (root commit)
 
 ---
 
@@ -68,7 +68,7 @@ Overall project progress: ~10%
 
 | Activity | Started | Owner | Expected Completion |
 |---|---|---|---|
-| M0 finalization — git init and first commit | 21 Dec | — | 21 Dec |
+| M0 finalization — git init and first commit | 21 Dec | — | Complete (ff179c6) |
 
 ---
 
