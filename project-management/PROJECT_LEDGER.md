@@ -1,10 +1,10 @@
 # Project Ledger — Tomato Ads Intelligence
 
-**Repository:** C:\Users\hp\Desktop\Vivekanand\Accio
-**Last updated:** 21 December 2026
-**Git status:** Initialized, 2 commits, pushed to GitHub
+**Repository:** C:\Users\hp\Desktop\Vivekanand\Accio\tomato-ads-intelligence-dev
+**Last updated:** 22 December 2026
+**Git status:** Cloned from GitHub, 3 commits, up to date with origin/master
 **Remote:** https://github.com/vivekanandks/tomato-ads-intelligence-dev.git (private)
-**Last commit hash:** b89c6df
+**Last commit hash:** 256bafb
 
 ---
 
@@ -28,12 +28,15 @@ Submission deadline: 27 December 2026, 11:59 PM IST.
 
 ## Current Milestone
 
-**M0 — Data Inspection & Documentation** (in progress / nearly complete)
+**M0 — Data Inspection & Documentation** (complete)
 - Data audit: COMPLETE — all 7 CSV files inspected, row counts, schemas, keys,
   joins, duplicates, missing values verified.
 - Repository documentation: COMPLETE — AGENTS.md, README.md, docs/*, 
-  project-management/* created.
-- Next: git init, data modeling (M1), 15 business questions (M2).
+  project-management/* created and pushed to GitHub.
+- R missing-data audit: COMPLETE — 01_missing_data_audit.R run, 6 CSV summaries
+  + 21 PNG visualisations generated, consolidated report saved to
+  analysis/r/outputs/Missing_Data_Audit_Report.md (not yet pushed to GitHub).
+- Next: data modeling (M1), 15 business questions (M2).
 
 Overall project progress: ~10%
 
@@ -70,7 +73,7 @@ Overall project progress: ~10%
 
 | Activity | Started | Owner | Expected Completion |
 |---|---|---|---|
-| M0 finalization — git init and first commit | 21 Dec | — | Complete (ff179c6) |
+| M0 finalization — git init, commits, GitHub push | 21 Dec | — | Complete (256bafb) |
 
 ---
 
@@ -200,16 +203,17 @@ The metric_spec.md explicitly flags: which revenue (GMV), which attribution wind
 | Date | Session | Summary |
 |---|---|---|
 | 21 Dec | Initial | Read handoff, inspected dataset, completed data audit, created all documentation (AGENTS.md, README.md, docs/*, project-management/*) |
-| 21 Dec | Git init + push | Initialized local git repo, made 2 commits, pushed to private GitHub repo at https://github.com/vivekanandks/tomato-ads-intelligence-dev.git |
+| 21 Dec | Git init + push | Initialized local git repo, made commits, pushed to private GitHub repo at https://github.com/vivekanandks/tomato-ads-intelligence-dev.git |
+| 22 Dec | Re-clone + ledger update | Removed old local .git, re-cloned from GitHub, updated PROJECT_LEDGER.md with current status |
 
 ---
 
 ## Next Actionable Steps
 
-1. **Immediate:** Initialize git repository and make first commit with all documentation.
-2. **Next:** Build staging data models (city normalization, order deduplication, timestamp parsing).
-3. **Then:** Add data tests (uniqueness, not-null, relationship tests).
-4. **Then:** Answer all 15 business questions with SQL.
-5. **Then:** Incrementality DiD analysis and week-21 root cause.
+1. **Next:** Build staging data models (city normalization, order deduplication, timestamp parsing).
+2. **Then:** Add data tests (uniqueness, not-null, relationship tests).
+3. **Then:** Answer all 15 business questions with SQL.
+4. **Then:** Incrementality DiD analysis and week-21 root cause.
+5. **Optional:** Push R audit outputs (analysis/r/outputs/) to GitHub.
 
-**Last updated:** 21 December 2026
+**Last updated:** 22 December 2026
