@@ -1,0 +1,118 @@
+# Task List — Tomato Ads Intelligence
+
+## M0: Data Inspection & Documentation (21 Dec)
+
+### Completed
+- [x] Read project handoff (893 lines)
+- [x] Inspect all dataset files (7 CSVs + metric_spec + questions + README)
+- [x] Verify row counts for all files
+- [x] Verify join validity (all FKs resolve)
+- [x] Detect duplicate order_ids (1,200 duplicates, 1,195 exact)
+- [x] Detect missing customer_id (400 orders)
+- [x] Detect city aliases (13 variants in orders vs 9 canonical)
+- [x] Map campaign start dates by city (staggered rollout confirmed)
+- [x] Create AGENTS.md
+- [x] Create README.md
+- [x] Create docs/PROJECT_BRIEF.md
+- [x] Create docs/ARCHITECTURE.md
+- [x] Create docs/DATA_DICTIONARY.md
+- [x] Create docs/METRIC_DEFINITIONS.md
+- [x] Create docs/ANALYTICAL_METHODOLOGY.md
+- [x] Create docs/DECISIONS.md (D-001 through D-010)
+- [x] Create project-management/PROJECT_LEDGER.md
+- [x] Create project-management/MILESTONE_TRACKER.md
+- [x] Create project-management/TASKS.md
+- [x] Create project-management/BLOCKERS.md
+
+### Remaining
+- [ ] Initialize git repository
+- [ ] Make first commit with all documentation
+
+## M1: Data Models & Tests (22 Dec)
+
+- [ ] Build staging models: stg_orders (city normalization, dedup, timestamp parsing)
+- [ ] Build staging models: stg_ad_clicks, stg_ad_impressions, stg_campaigns, stg_restaurants, stg_sessions, stg_calendar
+- [ ] Build intermediate models: int_orders, int_clicks, int_attribution, int_dates
+- [ ] Build mart models: fct_orders, fct_ad_clicks, fct_ad_impressions, fct_sessions, dim_restaurants, dim_campaigns, dim_dates
+- [ ] Build mart_daily_metrics and mart_incrementality
+- [ ] Add uniqueness tests (order_id, click_id, campaign_id, restaurant_id)
+- [ ] Add not-null tests (order_id, restaurant_id, order_ts, status, items_value_inr)
+- [ ] Add relationship tests (FK validity)
+- [ ] Add business-rule tests (status ∈ {delivered, cancelled, payment_failed}; items_value_inr ≥ 0; cost_inr > 0)
+- [ ] Complete data dictionary (already drafted in docs/DATA_DICTIONARY.md)
+- [ ] Record metric decision register (already drafted in docs/METRIC_DEFINITIONS.md)
+
+## M2: 15 Business Questions (22 Dec)
+
+- [ ] Q1: Total GMV over six months
+- [ ] Q2: Restaurants that ran Boost at least once
+- [ ] Q3: Overall CTR of Boost
+- [ ] Q4: Share of Boost clicks that led to an order
+- [ ] Q5: Total ad spend
+- [ ] Q6: ROAS of Boost (sales measures at 3x)
+- [ ] Q7: City with highest CTR
+- [ ] Q8: Cuisine with best click-to-order conversion
+- [ ] Q9: AOV difference at Boost restaurants after launch
+- [ ] Q10: Week with lowest GMV in Kolkata and fall amount
+- [ ] Q11: Share of cancelled orders and payment-failed orders
+- [ ] Q12: Restaurant that spent most on Boost and amount
+- [ ] Q13: Share of ad spend from top 10% of advertisers
+- [ ] Q14: All-India GMV change week 21 vs week 20
+- [ ] Q15: Distinct customers who clicked then ordered from that restaurant
+- [ ] Validate all answers against definitions and data
+- [ ] Create answer table with question + SQL + answer
+
+## M3: Incrementality (23 Dec)
+
+- [ ] Define estimand (ATT on orders/GMV, post-treatment horizon)
+- [ ] Define treatment unit (restaurant), adoption cohorts (campaign start dates)
+- [ ] Implement DiD estimator (TWFE as diagnostic, then cohort-aware)
+- [ ] Check parallel trends (event study, pre-treatment leads)
+- [ ] Cluster standard errors at city level
+- [ ] Report 95% confidence intervals
+- [ ] Sensitivity checks: comparison group, time window, influential units
+- [ ] Placebo tests (placebo dates, placebo outcomes)
+- [ ] Compare attributed ROAS vs incremental ROAS side by side
+- [ ] Document assumptions, limitations, uncertainty
+
+## M4: Week-21 Root Cause (24 Dec)
+
+- [ ] Reproduce week-21 GMV dip from raw data
+- [ ] Confirm affected city and comparison period
+- [ ] Rule out data-quality/ingestion/join issues
+- [ ] Decompose GMV = Traffic × Conversion × AOV
+- [ ] Drill into city, restaurant, campaign, day, weather, festivals, rollout
+- [ ] Compare week 21 with baseline periods
+- [ ] Quantify planted cause impact
+- [ ] Distinguish descriptive vs causal attribution
+- [ ] State further data needed for causality
+
+## M5: Dashboards + AI Analyst (25 Dec)
+
+- [ ] Build ads-team dashboard (spend, attributed GMV/ROAS, incremental GMV/iROAS, trends, campaign/city, budget, incrementality summary, week-21)
+- [ ] Build restaurant-facing dashboard (own spend, impressions, clicks, orders, GMV, CTR, conversion, ROAS, no cross-restaurant data)
+- [ ] Create semantic/metrics.yml (canonical metric definitions)
+- [ ] Implement FastAPI POST /api/ask (exact contract preserved)
+- [ ] Implement read-only enforcement (DuckDB read-only, SQL allowlist)
+- [ ] Implement ambiguity detection → clarification
+- [ ] Implement refusal for write operations
+
+## M6: AI Analyst Evaluation (25 Dec)
+
+- [ ] Create 20 test questions (straightforward, grouped, date-range, ambiguous, clarification, incrementality, refusal, null)
+- [ ] Evaluate numerical correctness, SQL correctness, metric adherence, filter/grain, clarification, refusal, chart suitability
+- [ ] Report transparent accuracy measure with defined scoring rules
+- [ ] Document one failure case (question, wrong answer, why failed, detection, correct answer, preventive control)
+
+## M7: Deployment + Executive PDF (26 Dec)
+
+- [ ] Deploy dashboard + AI Analyst (public, no login)
+- [ ] Run end-to-end tests
+- [ ] Create two-page executive readout PDF
+- [ ] Verify all links in incognito/private browser
+
+## M8: Final Verification + Submission (27 Dec)
+
+- [ ] Final link verification
+- [ ] Submit before 11:59 PM IST
+- [ ] Ensure live link remains up until 31 January 2027

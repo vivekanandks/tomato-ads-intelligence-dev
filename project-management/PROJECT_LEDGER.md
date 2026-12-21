@@ -1,0 +1,212 @@
+# Project Ledger — Tomato Ads Intelligence
+
+**Repository:** C:\Users\hp\Desktop\Vivekanand\Accio
+**Last updated:** 21 December 2026
+**Git status:** Not a git repository (no commits yet)
+
+---
+
+## Project Objective & Scope
+
+Build an end-to-end analytics product investigating whether Tomato's paid
+restaurant advertising product **Boost** creates incremental business value.
+
+Mandatory deliverables (100 pts + 30 bonus):
+1. Data models + tests + data dictionary (12 pts)
+2. 15 business questions with SQL (15 pts)
+3. Incrementality via staggered rollout DiD (20 pts)
+4. Week-21 GMV root cause (15 pts)
+5. Ads dashboard + restaurant dashboard (10 pts)
+6. Deployed read-only text-to-SQL AI Analyst, POST /api/ask (18 pts)
+7. Two-page executive readout PDF (10 pts)
+
+Submission deadline: 27 December 2026, 11:59 PM IST.
+
+---
+
+## Current Milestone
+
+**M0 — Data Inspection & Documentation** (in progress / nearly complete)
+- Data audit: COMPLETE — all 7 CSV files inspected, row counts, schemas, keys,
+  joins, duplicates, missing values verified.
+- Repository documentation: COMPLETE — AGENTS.md, README.md, docs/*, 
+  project-management/* created.
+- Next: git init, data modeling (M1), 15 business questions (M2).
+
+Overall project progress: ~10%
+
+---
+
+## Completed Activities
+
+| Date | Activity | Status | Evidence |
+|---|---|---|---|
+| 21 Dec | Read project handoff (893 lines) | Verified | Tomato_Ads_Intelligence_Project_Handoff.md |
+| 21 Dec | Inspected all dataset files (7 CSVs + metric_spec + questions + README) | Verified | Dataset/ directory |
+| 21 Dec | Row counts verified for all files | Verified | orders: 813,135; clicks: 804,876; impressions: 30,821; campaigns: 411; restaurants: 1,080; sessions: 4,920; calendar: 1,638 |
+| 21 Dec | Join validity verified (all FKs resolve) | Verified | 0 invalid references across all 4 FK relationships |
+| 21 Dec | Duplicate detection: 1,200 duplicate order_ids (1,195 exact) | Verified | audit4.ps1 output |
+| 21 Dec | Missing values: 400 orders missing customer_id | Verified | audit4.ps1 output |
+| 21 Dec | City alias detection: 13 variants in orders vs 9 canonical | Verified | audit2.ps1 output |
+| 21 Dec | Campaign start dates by city mapped | Verified | Staggered rollout confirmed (Group 1: late Jun; Group 2: late Aug) |
+| 21 Dec | AGENTS.md created | Verified | AGENTS.md |
+| 21 Dec | README.md created | Verified | README.md |
+| 21 Dec | docs/PROJECT_BRIEF.md created | Verified | docs/PROJECT_BRIEF.md |
+| 21 Dec | docs/ARCHITECTURE.md created | Verified | docs/ARCHITECTURE.md |
+| 21 Dec | docs/DATA_DICTIONARY.md created | Verified | docs/DATA_DICTIONARY.md |
+| 21 Dec | docs/METRIC_DEFINITIONS.md created | Verified | docs/METRIC_DEFINITIONS.md |
+| 21 Dec | docs/ANALYTICAL_METHODOLOGY.md created | Verified | docs/ANALYTICAL_METHODOLOGY.md |
+| 21 Dec | docs/DECISIONS.md created (D-001 through D-010) | Verified | docs/DECISIONS.md |
+| 21 Dec | project-management/PROJECT_LEDGER.md created | Verified | this file |
+| 21 Dec | project-management/MILESTONE_TRACKER.md created | Verified | project-management/MILESTONE_TRACKER.md |
+| 21 Dec | project-management/TASKS.md created | Verified | project-management/TASKS.md |
+| 21 Dec | project-management/BLOCKERS.md created | Verified | project-management/BLOCKERS.md |
+
+---
+
+## Activities In Progress
+
+| Activity | Started | Owner | Expected Completion |
+|---|---|---|---|
+| M0 finalization — git init and first commit | 21 Dec | — | 21 Dec |
+
+---
+
+## Pending Activities
+
+| # | Activity | Priority | Depends On |
+|---|---|---|---|
+| 1 | git init + first commit (all documentation) | High | None |
+| 2 | Build staging models (city normalization, dedup, parsing) | High | D-005, D-006 |
+| 3 | Add data tests (uniqueness, not-null, relationships) | High | Staging models |
+| 4 | Build intermediate + mart models | High | Staging models |
+| 5 | Answer 15 business questions with SQL | High | Mart models |
+| 6 | Incrementality DiD design and estimation | High | Mart models, D-009 |
+| 7 | Week-21 root cause decomposition | High | Mart models |
+| 8 | Ads dashboard + restaurant dashboard | Medium | Mart models, D-010 |
+| 9 | AI Analyst API (POST /api/ask) + semantic YAML | High | Mart models |
+| 10 | AI Analyst 20-question evaluation | Medium | AI Analyst API |
+| 11 | Executive readout PDF | Medium | All analysis complete |
+| 12 | Deployment + link verification | High | All deliverables |
+| 13 | Final submission before 27 Dec 11:59 PM IST | High | All above |
+
+---
+
+## Important Technical & Analytical Decisions
+
+| Decision | Summary | Rationale |
+|---|---|---|
+| D-001 | GMV = items_value + delivery_fee − discount, delivered only | Platform revenue, completed transactions |
+| D-002 | CTR = clicks / impressions (total served) | Spec wording |
+| D-003 | Conversion rate = attributed delivered orders / clicks, 24h window | Standard attribution |
+| D-004 | Attributed ROAS = attributed GMV / ad spend | "Orders driven by ads" |
+| D-005 | Normalize 13 city aliases → 9 canonical | Cross-table joins |
+| D-006 | Deduplicate order_ids (keep one row) | Prevent inflated counts |
+| D-007 | Exclude missing customer_id only from Q15 | Preserve aggregate accuracy |
+| D-008 | Week 1 = 2026-04-06 to 2026-04-12 | Dataset starts Monday |
+| D-009 | Treatment unit = restaurant; city-level staggered rollout | README: restaurants chose to buy |
+| D-010 | Attributed and incremental ROAS strictly separated | Handoff requirement |
+
+See `docs/DECISIONS.md` for full details.
+
+---
+
+## Data Inspection Findings
+
+### Dataset Inventory
+
+| File | Rows | Grain | Date Range |
+|---|---|---|---|
+| orders.csv | 813,135 | per order attempt | 2026-04-06 to 2026-10-04 |
+| ad_clicks.csv | 804,876 | per click | 2026-05-29 to 2026-10-04 |
+| ad_impressions.csv | 30,821 | campaign × day | 2026-06-05 to 2026-10-04 |
+| campaigns.csv | 411 | per campaign | start 2026-06-01 to 2026-10-04 |
+| restaurants.csv | 1,080 | per restaurant | — |
+| sessions.csv | 4,920 | city × day × platform × app_version | 2026-04-06 to 2026-10-04 |
+| calendar.csv | 1,638 | city × day | 2026-04-06 to 2026-10-04 |
+
+Total ≈ 1.65M rows — matches "approximately 1.5 million rows."
+
+### Data Quality Issues
+
+1. **Duplicate order_ids:** 1,200 order IDs appear >1 time (1,195 exact duplicates, 5 non-exact). Must deduplicate.
+2. **Missing customer_id:** 400 orders (0.05%) missing customer_id. Affects Q15 only.
+3. **City aliases:** orders.csv uses Bombay/New Delhi/Calcutta/Bangalore variants; must normalize.
+4. **Pre-launch clicks:** ad_clicks start 2026-05-29, before earliest city launch (1 Jun 2026). Requires investigation.
+
+### Join Validity (all verified)
+
+- clicks.restaurant_id → restaurants.restaurant_id: 0 invalid
+- clicks.campaign_id → campaigns.campaign_id: 0 invalid
+- orders.restaurant_id → restaurants.restaurant_id: 0 invalid
+- impressions.campaign_id → campaigns.campaign_id: 0 invalid
+
+### Treatment / Rollout
+
+- Group 1 cities (Bengaluru, Hyderabad, Pune, Chennai): Boost launched 1 June 2026
+- Group 2 cities (Ahmedabad, Delhi, Jaipur, Kolkata, Mumbai): Boost launched 27 July 2026
+- Restaurant-level self-selection: restaurants chose whether to buy Boost
+- Campaign start dates are staggered within each city group
+
+### Week 21
+
+- Week 1 = 2026-04-06 to 2026-04-12
+- Week 21 ≈ 2026-08-24 to 2026-08-30
+- Week 20 ≈ 2026-08-17 to 2026-08-23
+- Week 21 orders: 32,621; Week 20 orders: 31,802 (raw counts, not yet decomposed by city)
+
+### Metric Spec Ambiguities
+
+The metric_spec.md explicitly flags: which revenue (GMV), which attribution window, which impressions (total vs viewable), which orders count. All documented in docs/METRIC_DEFINITIONS.md with decisions D-001 through D-004.
+
+### Suitability for Analysis
+
+- **Incrementality (DiD):** Suitable — staggered city rollout + restaurant-level self-selection provides treatment/control variation. 9 cities is a small number of clusters for standard errors.
+- **Week-21 root cause:** Suitable — sessions (traffic), calendar (weather/festivals), orders (GMV) all available at city × day grain.
+- **15 business questions:** All answerable from available data.
+- **AI Analyst:** Suitable — DuckDB with read-only mode, well-defined schemas.
+
+---
+
+## Known Limitations & Unresolved Questions
+
+| # | Issue | Impact | Status |
+|---|---|---|---|
+| UQ-01 | DiD estimator choice: Callaway–Sant'Anna vs. Sun–Abraham vs. TWFE | Incrementality estimate validity | Pending |
+| UQ-02 | Only 9 cities → few clusters for SE clustering | CI validity | Acknowledge limitation |
+| UQ-03 | Attribution window sensitivity (1h/6h/24h/48h) | Q4, Q6, Q15 robustness | Pending sensitivity analysis |
+| UQ-04 | CTR with viewable_impressions denominator | Q3, Q7 robustness | Pending sensitivity |
+| UQ-05 | Pre-launch clicks (before 1 Jun 2026) | May affect early-period analysis | Under investigation |
+| UQ-06 | 5 non-exact duplicate order_ids | Need manual review | Pending |
+| UQ-07 | Deployment platform not selected | AI Analyst/dashboard availability | Pending |
+
+---
+
+## Blockers & Dependencies
+
+| # | Blocker | Dependency | Resolution |
+|---|---|---|---|
+| B-01 | No git repo initialized | First commit | Run git init, add all files, commit |
+| B-02 | No Python available on machine | Cannot run pandas-based analysis locally | Use PowerShell for audit; may need to install Python or use DuckDB SQL |
+| B-03 | No deployment platform selected | Live dashboard/AI Analyst links | Evaluate Streamlit Cloud, Render, Railway |
+| B-04 | Raw dataset not to be committed | Reproducibility | Document download URL, use derived outputs only |
+
+---
+
+## Session History
+
+| Date | Session | Summary |
+|---|---|---|
+| 21 Dec | Initial | Read handoff, inspected dataset, completed data audit, created all documentation (AGENTS.md, README.md, docs/*, project-management/*) |
+
+---
+
+## Next Actionable Steps
+
+1. **Immediate:** Initialize git repository and make first commit with all documentation.
+2. **Next:** Build staging data models (city normalization, order deduplication, timestamp parsing).
+3. **Then:** Add data tests (uniqueness, not-null, relationship tests).
+4. **Then:** Answer all 15 business questions with SQL.
+5. **Then:** Incrementality DiD analysis and week-21 root cause.
+
+**Last updated:** 21 December 2026
