@@ -80,11 +80,33 @@ rationale. This file is updated whenever a decision is made or reversed.
 **Date:** 22 Dec 2026
 **Status:** Adopted
 
+## Decision D-012: Attribution Policy (int_attribution)
+**Decision:** Last-click attribution within a configurable window. Each order is attributed to at most one click — the most recent qualifying click (by click_ts) within the attribution window that matches on customer_id, restaurant_id, and temporal ordering. One click may attribute to multiple orders. Attribution window default is 24 hours (per D-003), defined once in a `config` CTE for sensitivity analysis (1h, 6h, 24h, 48h).
+**Rationale:** Last-click is a simple, deterministic, industry-standard operational default. The metric spec (D-003) defines the matching criteria (same customer_id + same restaurant_id + 24h window) and delivered-only GMV but does not specify the multi-match policy. Last-click avoids arbitrary first-click selection and is reproducible.
+**Source:** METRIC_DEFINITIONS.md (ambiguity #4, #6), D-003.
+**Date:** 22 Dec 2026
+**Status:** Proposed (pending approval — see PD-05)
+
+## Decision D-013: Intermediate Model Design
+**Decision:** Four intermediate models (`int_dates`, `int_orders`, `int_clicks`, `int_attribution`) implemented as DuckDB SQL under `models/intermediate/`, executed by `scripts/run_pipeline.py` in dependency order (int_dates → int_orders → int_clicks → int_attribution). Each model preserves its source grain with no unexplained row loss. int_clicks joins to campaigns/restaurants via 1:1 FKs (no fan-out). int_attribution output grain is one row per attributed click→order pair.
+**Rationale:** Follows dbt-style intermediate layer from ARCHITECTURE.md. Dependency-ordered execution ensures referential integrity between models. Reconciliation tests validate row counts at each tier.
+**Source:** ARCHITECTURE.md intermediate model specifications.
+**Date:** 22 Dec 2026
+**Status:** Adopted
+
+## Decision D-014: Project Week Numbering
+**Decision:** Project-specific week numbering implemented in int_dates: Week 1 = 2026-04-06 to 2026-04-12 (dataset start, Monday), Week N = consecutive 7-day windows. Week 20 = 2026-08-17 to 2026-08-23; Week 21 = 2026-08-24 to 2026-08-30. Not ISO week numbering.
+**Rationale:** Matches D-008 and METRIC_DEFINITIONS.md (ambiguity #9). Dataset starts on a Monday; using dataset start as Week 1 is reproducible. Validated against Week 20 and Week 21 boundaries in tests.
+**Source:** D-008, METRIC_DEFINITIONS.md ambiguity #9.
+**Date:** 22 Dec 2026
+**Status:** Adopted
+
 ## Pending Decisions
 
 | # | Decision Needed | Impact | Status |
 |---|---|---|---|
 | PD-01 | DiD estimator: Callaway–Sant'Anna vs. Sun–Abraham vs. TWFE | Incrementality estimate validity | Pending data structure confirmation |
-| PD-02 | Attribution window sensitivity (1h/6h/24h/48h) | Conversion rate, Q4, Q6, Q15 | Pending |
+| PD-02 | Attribution window sensitivity (1h/6h/24h/48h) | Conversion rate, Q4, Q6, Q15 | Pending sensitivity analysis |
 | PD-03 | CTR with viewable_impressions denominator | Q3, Q7 robustness | Pending |
 | PD-04 | Deployment platform selection | AI Analyst/dashboard availability | Pending |
+| PD-05 | Attribution multi-match policy: last-click (proposed D-012) vs. first-click vs. other | Attributed orders/GMV/ROAS values; Q4, Q6, Q15 | Proposed — needs approval before finalizing attribution numbers |

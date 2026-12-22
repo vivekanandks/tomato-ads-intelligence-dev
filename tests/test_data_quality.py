@@ -67,6 +67,36 @@ def test_near_duplicates_logged_in_audit(con):
 
 
 @pytest.mark.data_quality
+def test_near_duplicates_audit_retained_flag(con):
+    """Audit table explicitly flags exactly one retained copy per near-duplicate ID."""
+    retained = con.execute(
+        "SELECT order_id, COUNT(*) AS n_retained FROM stg_orders_duplicate_audit "
+        "WHERE retained_in_stg_orders = TRUE GROUP BY order_id ORDER BY order_id"
+    ).fetchall()
+    retained_ids = {row[0] for row in retained}
+    assert retained_ids == set(NEAR_DUPLICATE_ORDER_IDS), (
+        f"Retained IDs {retained_ids} != expected {set(NEAR_DUPLICATE_ORDER_IDS)}"
+    )
+    for row in retained:
+        assert row[1] == 1, (
+            f"Near-duplicate {row[0]} has {row[1]} retained rows (expected exactly 1)"
+        )
+
+    excluded = con.execute(
+        "SELECT order_id, COUNT(*) AS n_excluded FROM stg_orders_duplicate_audit "
+        "WHERE retained_in_stg_orders = FALSE GROUP BY order_id ORDER BY order_id"
+    ).fetchall()
+    excluded_ids = {row[0] for row in excluded}
+    assert excluded_ids == set(NEAR_DUPLICATE_ORDER_IDS), (
+        f"Excluded IDs {excluded_ids} != expected {set(NEAR_DUPLICATE_ORDER_IDS)}"
+    )
+    for row in excluded:
+        assert row[1] == 1, (
+            f"Near-duplicate {row[0]} has {row[1]} excluded rows (expected exactly 1)"
+        )
+
+
+@pytest.mark.data_quality
 def test_city_mapping_applied(con):
     """All 4 city aliases are normalized to canonical cities in city_standardized."""
     for alias, canonical in CITY_ALIAS_MAP.items():

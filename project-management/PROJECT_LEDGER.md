@@ -43,7 +43,7 @@ Submission deadline: 27 December 2026, 11:59 PM IST.
 - Next: Build staging models (city normalization using city_std, order
   deduplication rule, timestamp parsing) — see Investigation A recommendation.
 
-Overall project progress: ~25%
+Overall project progress: ~35%
 
 ---
 
@@ -77,6 +77,9 @@ Overall project progress: ~25%
 | 22 Dec | M1.1 Staging Pipeline — 7 staging models built (stg_orders, stg_ad_clicks, stg_ad_impressions, stg_campaigns, stg_restaurants, stg_sessions, stg_calendar) | Verified | models/staging/*.sql, scripts/run_pipeline.py |
 | 22 Dec | M1.1 Automated tests — 62 pytest tests passing (structural, data-quality, referential integrity, reconciliation) | Verified | tests/test_*.py |
 | 22 Dec | M1.1 Pipeline runner — scripts/run_pipeline.py executes all models, writes DuckDB + reconciliation report | Verified | scripts/run_pipeline.py |
+| 22 Dec | M1.2 Intermediate Models — 4 intermediate SQL models built (int_dates, int_orders, int_clicks, int_attribution) with dependency-ordered pipeline execution | Verified | models/intermediate/*.sql, scripts/run_pipeline.py |
+| 22 Dec | M1.2 Automated tests — 103 pytest tests passing (63 staging + 40 intermediate: structural, data-quality, attribution, date dimension, reconciliation) | Verified | tests/test_*.py |
+| 22 Dec | M1.2 Documentation — ARCHITECTURE.md, DATA_DICTIONARY.md, DECISIONS.md updated; D-012 (attribution policy), D-013 (intermediate model design), D-014 (week numbering) recorded; PD-05 (attribution multi-match policy) flagged as pending | Verified | docs/DECISIONS.md, docs/DATA_DICTIONARY.md, docs/ARCHITECTURE.md |
 
 ---
 
@@ -84,7 +87,7 @@ Overall project progress: ~25%
 
 | Activity | Started | Owner | Expected Completion |
 |---|---|---|---|
-| Intermediate + mart models | 22 Dec | — | 23 Dec |
+| Mart models (fct_*, dim_*, mart_*) | 22 Dec | — | 23 Dec |
 
 ---
 
@@ -92,18 +95,17 @@ Overall project progress: ~25%
 
 | # | Activity | Priority | Depends On |
 |---|---|---|---|
-| 1 | Build intermediate models (int_orders, int_clicks, int_attribution, int_dates) | High | Staging models (M1.1 complete) |
-| 2 | Build mart models (fct_orders, fct_ad_clicks, fct_ad_impressions, fct_sessions, dim_restaurants, dim_campaigns, dim_dates) | High | Intermediate models |
-| 3 | Build mart_daily_metrics and mart_incrementality | High | Mart models |
-| 4 | Answer all 15 business questions with SQL | High | Mart models |
-| 5 | Incrementality DiD design and estimation | High | Mart models, D-009 |
-| 6 | Week-21 root cause decomposition | High | Mart models |
-| 7 | Ads dashboard + restaurant dashboard | Medium | Mart models, D-010 |
-| 8 | AI Analyst API (POST /api/ask) + semantic YAML | High | Mart models |
-| 9 | AI Analyst 20-question evaluation | Medium | AI Analyst API |
-| 10 | Executive readout PDF | Medium | All analysis complete |
-| 11 | Deployment + link verification | High | All deliverables |
-| 12 | Final submission before 27 Dec 11:59 PM IST | High | All above |
+| 1 | Build mart models (fct_orders, fct_ad_clicks, fct_ad_impressions, fct_sessions, dim_restaurants, dim_campaigns, dim_dates) | High | Intermediate models (M1.2 complete) |
+| 2 | Build mart_daily_metrics and mart_incrementality | High | Mart models |
+| 3 | Answer all 15 business questions with SQL | High | Mart models |
+| 4 | Incrementality DiD design and estimation | High | Mart models, D-009 |
+| 5 | Week-21 root cause decomposition | High | Mart models |
+| 6 | Ads dashboard + restaurant dashboard | Medium | Mart models, D-010 |
+| 7 | AI Analyst API (POST /api/ask) + semantic YAML | High | Mart models |
+| 8 | AI Analyst 20-question evaluation | Medium | AI Analyst API |
+| 9 | Executive readout PDF | Medium | All analysis complete |
+| 10 | Deployment + link verification | High | All deliverables |
+| 11 | Final submission before 27 Dec 11:59 PM IST | High | All above |
 
 ---
 
@@ -216,6 +218,7 @@ The metric_spec.md explicitly flags: which revenue (GMV), which attribution wind
 | 21 Dec | Git init + push | Initialized local git repo, made commits, pushed to private GitHub repo at https://github.com/vivekanandks/tomato-ads-intelligence-dev.git |
 | 22 Dec | Re-clone + ledger update | Removed old local .git, re-cloned from GitHub, updated PROJECT_LEDGER.md with current status |
 | 22 Dec | Data quality investigation | Completed investigations A-D (duplicates, city aliases, missing customer_id, missing festival names); generated 6 deliverables + reproducible R script; verified reproducibility |
+| 22 Dec | M1.2 Intermediate Models | Built 4 intermediate SQL models (int_dates, int_orders, int_clicks, int_attribution) with dependency-ordered pipeline; 103 pytest tests passing; documentation updated |
 
 ---
 

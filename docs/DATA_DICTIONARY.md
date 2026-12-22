@@ -168,3 +168,114 @@ investigation (weather/festival effects).
 - ad_impressions.campaign_id → campaigns.campaign_id (validated: 0 invalid)
 - campaigns.restaurant_id → restaurants.restaurant_id (implied, to be validated)
 - sessions.city + date → calendar.city + date (for weather/festival joins)
+
+## Intermediate Models
+
+### int_orders
+**Grain:** one row per order (order_id). **Rows:** 811,935 (after dedup).
+**Source:** stg_orders (deduplicated orders.csv).
+
+| Column | Type | Definition | Nullable |
+|---|---|---|---|
+| order_id | string | Unique order identifier | No |
+| restaurant_id | string | Restaurant that received the order | No | FK → restaurants |
+| customer_id | string | Customer who placed the order | Yes (397 missing after dedup) |
+| city | string | Original order city (13 variants preserved) | No |
+| city_standardized | string | Canonical city (9 values) | No |
+| order_ts | timestamp | Order timestamp (IST) | No |
+| order_date | date | Order date derived from order_ts | No |
+| platform | string | ios / android / web | No |
+| app_version | string | App version | No |
+| payment_method | string | COD / wallet / card / UPI | No |
+| items_value_inr | double | Value of items in INR | No |
+| delivery_fee_inr | double | Delivery fee in INR | No |
+| discount_inr | double | Discount applied in INR | No |
+| status | string | delivered / cancelled / payment_failed | No |
+| gmv | double | items_value + delivery_fee − discount (all statuses) | No |
+| delivered_gmv | double | gmv where status = 'delivered', NULL otherwise | Yes |
+
+**Transformations:**
+- Deduplicated by order_id (1,200 extra copies removed)
+- City aliases normalized to city_standardized; original city preserved
+- Missing customer_id retained (not imputed) — 397 after dedup (400 in source − 3 near-dup NULL rows superseded by complete copies)
+- GMV computed per D-001; delivered_gmv isolates delivered-order GMV
+
+### int_clicks
+**Grain:** one row per click (click_id). **Rows:** 804,876.
+**Source:** stg_ad_clicks joined to stg_campaigns and stg_restaurants (1:1 joins, no fan-out).
+
+| Column | Type | Definition | Nullable |
+|---|---|---|---|
+| click_id | string | Unique click identifier | No |
+| restaurant_id | string | Restaurant whose ad was clicked | No | FK → restaurants |
+| customer_id | string | Customer who clicked | No |
+| click_ts | timestamp | Click timestamp (IST) | No |
+| click_date | date | Click date derived from click_ts | No |
+| campaign_id | string | Campaign associated with the click | No | FK → campaigns |
+| campaign_start_date | date | Campaign start date | Yes |
+| campaign_end_date | date | Campaign end date | Yes |
+| campaign_objective | string | orders / visibility | Yes |
+| cost_inr | double | What restaurant paid for the click (INR) | No |
+| platform | string | android / ios | No |
+| restaurant_city | string | City of the restaurant (canonical) | Yes |
+| restaurant_cuisine | string | Cuisine type of the restaurant | Yes |
+
+**Transformations:**
+- Click timestamps parsed as TIMESTAMP
+- Pre-launch clicks preserved (clicks begin 2026-05-29, before city launch dates — see UQ-05)
+- Joins to campaigns and restaurants are 1:1; no row multiplication
+
+### int_dates
+**Grain:** one row per calendar date. **Rows:** 182 (2026-04-06 to 2026-10-04).
+**Source:** Generated date range, enriched with festival info from stg_calendar.
+
+| Column | Type | Definition | Nullable |
+|---|---|---|---|
+| date | date | Calendar date | No |
+| year | integer | Calendar year | No |
+| month | integer | Calendar month (1-12) | No |
+| quarter | integer | Calendar quarter (1-4) | No |
+| day | integer | Day of month (1-31) | No |
+| weekday_number | integer | 0=Sunday … 6=Saturday (DuckDB convention) | No |
+| weekday_name | string | Day name | No |
+| week_start | date | Monday of the project week | No |
+| week_end | date | Sunday of the project week | No |
+| project_week_number | integer | Project reporting week (Week 1 = 2026-04-06 to 2026-04-12) | No |
+| is_festival | boolean | TRUE if ANY city marks the date as festival | No |
+| festival_names | string | Distinct festival names across cities, ' | '-separated | Yes |
+
+**Week numbering:** Project-specific (not ISO). Week 1 starts on the dataset start date (2026-04-06, Monday). Week N = consecutive 7-day windows. Week 20 = 2026-08-17 to 2026-08-23; Week 21 = 2026-08-24 to 2026-08-30.
+
+**Festival info:** is_festival is TRUE if any city marks the date as a festival; festival_names aggregates distinct names across cities. City/date grain festival data remains in stg_calendar.
+
+### int_attribution
+**Grain:** one row per attributed click→order pair (order_id unique — last-click policy). **Rows:** 42,176 (24h window).
+**Source:** int_clicks joined to int_orders.
+
+| Column | Type | Definition | Nullable |
+|---|---|---|---|
+| click_id | string | Attributed click identifier | No | FK → int_clicks |
+| order_id | string | Attributed order identifier | No | FK → int_orders (unique) |
+| click_ts | timestamp | Click timestamp | No |
+| order_ts | timestamp | Order timestamp | No |
+| click_cost | double | Cost of the attributed click (INR) | No |
+| order_delivered_gmv | double | Delivered GMV of the attributed order (INR) | No |
+| customer_id | string | Matched customer identifier | No |
+| restaurant_id | string | Matched restaurant identifier | No |
+| hours_between | double | Hours between click and order | No |
+| click_rank_for_order | integer | Always 1 (last-click policy) | No |
+
+**Attribution rules (all must hold):**
+1. Same customer_id (click.customer_id = order.customer_id)
+2. Same restaurant_id (click.restaurant_id = order.restaurant_id)
+3. Click precedes order (order_ts > click_ts)
+4. Order within attribution window after click (default 24h, configurable in config CTE)
+5. Only delivered orders qualify for attributed GMV
+6. Missing customer_id cannot be matched
+
+**Multi-match policy (operational default, PD-05 pending):**
+- Multiple qualifying clicks for one order → last-click wins (most recent click_ts within window)
+- One click may qualify for multiple orders (each order attributed independently)
+
+**Attributed ROAS** is computed from this model and kept strictly separate from incremental ROAS (D-010).
+

@@ -50,7 +50,7 @@ deduped AS (
             source.*,
             ROW_NUMBER() OVER (
                 PARTITION BY order_id
-                ORDER BY customer_id IS NULL, CAST(order_ts AS TIMESTAMP)
+                ORDER BY customer_id IS NULL, CAST(order_ts AS TIMESTAMP), city
             ) AS rn
         FROM source
     )
@@ -99,7 +99,12 @@ FROM normalized;
 
 -- ---------------------------------------------------------------------------
 -- Audit table: near-duplicate order IDs (5 IDs requiring explicit review)
--- These were deduplicated (one copy kept) but are logged for traceability.
+-- Lists both source copies per near-duplicate ID and explicitly flags which
+-- copy was retained in stg_orders (retained_in_stg_orders = TRUE) and which
+-- was excluded (retained_in_stg_orders = FALSE). The selection rule prefers
+-- the copy with a non-null customer_id; for city-alias near-duplicates the
+-- difference is only the city string (Bangalore vs Bengaluru), which is
+-- normalized identically in city_standardized.
 -- ---------------------------------------------------------------------------
 CREATE OR REPLACE TABLE stg_orders_duplicate_audit AS
 WITH source AS (
@@ -124,27 +129,42 @@ dup_groups AS (
     GROUP BY order_id
     HAVING COUNT(*) > 1
 ),
-near_dups AS (
+near_dup_source AS (
     SELECT s.*, d.n_copies
     FROM source s
     INNER JOIN dup_groups d ON s.order_id = d.order_id
     WHERE s.order_id IN ('O0008197', 'O0088332', 'O0258968', 'O0657796', 'O0727467')
+),
+stg_near_dups AS (
+    SELECT * FROM stg_orders WHERE order_id IN (
+        'O0008197', 'O0088332', 'O0258968', 'O0657796', 'O0727467'
+    )
 )
 SELECT
-    order_id,
-    restaurant_id,
-    customer_id,
-    city,
-    CAST(order_ts AS TIMESTAMP) AS order_ts,
-    platform,
-    app_version,
-    payment_method,
-    CAST(items_value_inr AS DOUBLE) AS items_value_inr,
-    CAST(delivery_fee_inr AS DOUBLE) AS delivery_fee_inr,
-    CAST(discount_inr AS DOUBLE) AS discount_inr,
-    status,
-    n_copies,
+    s.order_id,
+    s.restaurant_id,
+    s.customer_id,
+    s.city,
+    CAST(s.order_ts AS TIMESTAMP) AS order_ts,
+    s.platform,
+    s.app_version,
+    s.payment_method,
+    CAST(s.items_value_inr AS DOUBLE) AS items_value_inr,
+    CAST(s.delivery_fee_inr AS DOUBLE) AS delivery_fee_inr,
+    CAST(s.discount_inr AS DOUBLE) AS discount_inr,
+    s.status,
+    s.n_copies,
+    CASE WHEN
+        (s.customer_id IS NOT DISTINCT FROM stg.customer_id) AND
+        (s.city IS NOT DISTINCT FROM stg.city) AND
+        (CAST(s.order_ts AS TIMESTAMP) IS NOT DISTINCT FROM stg.order_ts) AND
+        (s.status IS NOT DISTINCT FROM stg.status) AND
+        (s.items_value_inr IS NOT DISTINCT FROM stg.items_value_inr) AND
+        (s.delivery_fee_inr IS NOT DISTINCT FROM stg.delivery_fee_inr) AND
+        (s.discount_inr IS NOT DISTINCT FROM stg.discount_inr)
+    THEN TRUE ELSE FALSE END AS retained_in_stg_orders,
     'near_duplicate_resolved_in_staging' AS resolution,
     'One copy retained per order_id; city alias or customer_id NA/value difference' AS reason
-FROM near_dups
-ORDER BY order_id;
+FROM near_dup_source s
+LEFT JOIN stg_near_dups stg ON s.order_id = stg.order_id
+ORDER BY s.order_id, s.customer_id IS NULL;

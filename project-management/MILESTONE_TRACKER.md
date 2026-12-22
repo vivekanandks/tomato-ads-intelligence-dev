@@ -2,8 +2,8 @@
 
 | Milestone | Target Date | Status | Deliverables | Notes |
 |---|---|---|---|---|
-| M0: Data inspection & documentation | 21 Dec 2026 | In Progress | Data audit, AGENTS.md, README.md, docs/*, project-management/* | ~90% complete; needs git init + first commit |
-| M1: Data models & tests | 22 Dec 2026 | Pending | Staging/intermediate/mart models, data tests, data dictionary, metric decisions | Depends on M0 |
+| M0: Data inspection & documentation | 21 Dec 2026 | Complete | Data audit, AGENTS.md, README.md, docs/*, project-management/* | Git init + first commit done |
+| M1: Data models & tests | 22 Dec 2026 | Complete | Staging/intermediate models, data tests, data dictionary, metric decisions | 7 staging + 4 intermediate models; 103 tests passing |
 | M2: 15 business questions | 22 Dec 2026 | Pending | Answer table with SQL for all 15 questions | Depends on M1 |
 | M3: Incrementality (DiD) | 23 Dec 2026 | Pending | Estimand, estimator, parallel trends checks, CIs, naive vs incremental ROAS | Depends on M1 |
 | M4: Week-21 root cause | 24 Dec 2026 | Pending | GMV decomposition, planted cause identified and quantified | Depends on M1 |

@@ -45,7 +45,8 @@
 - [x] Record D-011 staging pipeline decision in docs/DECISIONS.md
 
 ### Remaining
-- [ ] Build intermediate models: int_orders, int_clicks, int_attribution, int_dates
+- [x] Build intermediate models: int_orders, int_clicks, int_attribution, int_dates
+- [x] Add intermediate model tests (structural, attribution, date dimension)
 - [ ] Build mart models: fct_orders, fct_ad_clicks, fct_ad_impressions, fct_sessions, dim_restaurants, dim_campaigns, dim_dates
 - [ ] Build mart_daily_metrics and mart_incrementality
 

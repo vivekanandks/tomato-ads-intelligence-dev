@@ -1,7 +1,10 @@
-"""Pytest configuration and fixtures for the Tomato Ads Intelligence staging pipeline.
+"""Pytest configuration and fixtures for the Tomato Ads Intelligence pipeline.
 
-Fixtures provide an isolated, in-memory DuckDB database per test (or per module)
+Fixtures provide an isolated, in-memory DuckDB database per test (or per session)
 so tests do not depend on a shared state or absolute local file paths.
+
+Both staging and intermediate models are loaded; intermediate models execute
+in dependency order (int_dates, int_orders, int_clicks, int_attribution).
 """
 
 from __future__ import annotations
@@ -15,15 +18,42 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = REPO_ROOT / "Dataset"
-MODELS_DIR = REPO_ROOT / "models" / "staging"
+STAGING_DIR = REPO_ROOT / "models" / "staging"
+INTERMEDIATE_DIR = REPO_ROOT / "models" / "intermediate"
 PIPELINE_SCRIPT = REPO_ROOT / "scripts" / "run_pipeline.py"
+
+INT_EXECUTION_ORDER = ["int_dates", "int_orders", "int_clicks", "int_attribution"]
+
+
+def _execute_sql_files(
+    con: duckdb.DuckDBPyConnection,
+    models_dir: Path,
+    data_dir_str: str,
+    execution_order: list[str] | None = None,
+) -> None:
+    """Execute SQL model files against the connection, optionally in a given order."""
+    sql_files = {p.stem: p for p in models_dir.glob("*.sql")}
+    assert sql_files, f"No SQL model files found in {models_dir}"
+
+    order = execution_order or sorted(sql_files.keys())
+    for model_name in order:
+        if model_name not in sql_files:
+            raise FileNotFoundError(
+                f"Expected model '{model_name}' not found in {models_dir}"
+            )
+        sql_path = sql_files[model_name]
+        sql = sql_path.read_text(encoding="utf-8")
+        sql = sql.replace("'Dataset/", f"'{data_dir_str}/")
+        con.execute(sql)
 
 
 @pytest.fixture(scope="session")
 def con():
-    """Session-scoped in-memory DuckDB connection with all staging models loaded."""
+    """Session-scoped in-memory DuckDB connection with all staging + intermediate models loaded."""
     con = duckdb.connect(":memory:")
-    _run_pipeline_in_db(con, DATA_DIR, MODELS_DIR)
+    data_dir_str = str(DATA_DIR).replace("'", "''")
+    _execute_sql_files(con, STAGING_DIR, data_dir_str)
+    _execute_sql_files(con, INTERMEDIATE_DIR, data_dir_str, INT_EXECUTION_ORDER)
     yield con
     con.close()
 
@@ -32,31 +62,22 @@ def con():
 def tmp_con(tmp_path):
     """Function-scoped in-memory DuckDB connection (isolated per test)."""
     con = duckdb.connect(":memory:")
-    _run_pipeline_in_db(con, DATA_DIR, MODELS_DIR)
+    data_dir_str = str(DATA_DIR).replace("'", "''")
+    _execute_sql_files(con, STAGING_DIR, data_dir_str)
+    _execute_sql_files(con, INTERMEDIATE_DIR, data_dir_str, INT_EXECUTION_ORDER)
     yield con
     con.close()
 
 
-def _run_pipeline_in_db(con: duckdb.DuckDBPyConnection, data_dir: Path, models_dir: Path):
-    """Execute all staging SQL files against the given connection."""
-    data_dir_str = str(data_dir).replace("'", "''")
-    sql_files = sorted(models_dir.glob("*.sql"))
-    assert sql_files, f"No staging SQL files found in {models_dir}"
-    for sql_path in sql_files:
-        sql = sql_path.read_text(encoding="utf-8")
-        sql = sql.replace("'Dataset/", f"'{data_dir_str}/")
-        con.execute(sql)
-
-
 @pytest.fixture
-def staging_tables(con):
-    """Return a dict of model_name -> row count for all staging tables."""
+def all_tables(con):
+    """Return a dict of table_name -> row count for all staging + intermediate tables."""
     tables = {}
     for row in con.execute(
         "SELECT table_name FROM information_schema.tables WHERE table_schema='main'"
     ).fetchall():
         name = row[0]
-        if name.startswith("stg_"):
+        if name.startswith(("stg_", "int_")):
             tables[name] = con.execute(f"SELECT COUNT(*) FROM {name}").fetchone()[0]
     return tables
 
@@ -66,3 +87,6 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "data_quality: data quality decision tests")
     config.addinivalue_line("markers", "referential_integrity: foreign key tests")
     config.addinivalue_line("markers", "reconciliation: row count reconciliation tests")
+    config.addinivalue_line("markers", "intermediate: intermediate model tests")
+    config.addinivalue_line("markers", "attribution: attribution model tests")
+    config.addinivalue_line("markers", "date_dimension: date dimension tests")

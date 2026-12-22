@@ -28,10 +28,10 @@
 - `stg_calendar` — calendar.csv
 
 ### Intermediate Models
-- `int_orders` — cleaned orders with city normalization, order value calc
-- `int_clicks` — cleaned clicks with join to campaigns/restaurants
-- `int_attribution` — click-to-order attribution (defined window)
-- `int_dates` — date dimension with week numbers, fiscal calendar
+- `int_dates` — date dimension with project-specific week numbers (Week 1 = 2026-04-06 to 2026-04-12), festival info aggregated across cities
+- `int_orders` — cleaned orders with city normalization, order value calc, delivered_gmv field
+- `int_clicks` — cleaned clicks with join to campaigns/restaurants (1:1 joins, no fan-out)
+- `int_attribution` — click-to-order attribution (24h window, same customer_id + same restaurant_id, delivered orders only, last-click policy)
 
 ### Mart Models
 - `fct_orders` — order fact table (grain: order)
