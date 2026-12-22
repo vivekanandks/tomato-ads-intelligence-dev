@@ -112,12 +112,28 @@ rationale. This file is updated whenever a decision is made or reversed.
 **Date:** 22 Dec 2026
 **Status:** Adopted
 
+## Decision D-016: Resolution of PD-01 (CS-DiD Estimator) & PD-05 (Last-Click Attribution Policy)
+**Decision:**
+- **PD-01 resolved:** Adopt **Callaway–Sant'Anna (2021) group-time ATT(`g, t`)** with never-treated controls (`669` restaurants) on a balanced restaurant × project_week panel (`1,080 × 26 = 28,080` rows), universal base period `g − 1`, restaurant-clustered influence-function SEs (primary) plus city-clustered / wild-cluster bootstrap SEs (9 clusters caveat `UQ-02`). TWFE is retained as a diagnostic only.
+- **PD-05 resolved:** Adopt **last-click attribution (24h window, `D-012`)** as the operational canonical policy for descriptive attributed metrics (reproducing Sales' `3.11x` attributed ROAS in Q06), strictly separated from causal incremental ROAS (`0.98x`, 95% CI `[0.70x, 1.26x]`, `D-010`).
+**Rationale:** 6 staggered cohorts across 2 rollout waves make conventional TWFE vulnerable to negative weighting. Pre-trends pass cleanly (GMV Wald `p = 0.3181`; Orders Wald `p = 0.3618`) and placebo test passes (`p = 0.1459`).
+**Source:** `analysis/03_incrementality/run_incrementality.py`, `analysis/03_incrementality/M3_Incrementality_Report.md`.
+**Date:** 22 Dec 2026
+**Status:** Adopted
+
+## Decision D-017: Deployment Platform (`PD-04` Resolved)
+**Decision:** Containerized FastAPI application (`Dockerfile`, `Procfile`) serving unified Ads/Restaurant dashboards, health check, semantic layer, and `POST /api/ask` AI Analyst on **Render** (free/low-cost web service, HTTPS, no login required).
+**Rationale:** Zero extra runtime dependencies beyond the existing FastAPI/DuckDB stack; single container simplifies deployment and keeps `tomato_ads.duckdb` strictly read-only.
+**Source:** `docs/DEPLOYMENT.md`, `Dockerfile`.
+**Date:** 22 Dec 2026
+**Status:** Adopted
+
 ## Pending Decisions
 
 | # | Decision Needed | Impact | Status |
 |---|---|---|---|
-| PD-01 | DiD estimator: Callaway–Sant'Anna vs. Sun–Abraham vs. TWFE | Incrementality estimate validity | Pending data structure confirmation |
-| PD-02 | Attribution window sensitivity (1h/6h/24h/48h) | Conversion rate, Q4, Q6, Q15 | Pending sensitivity analysis |
-| PD-03 | CTR with viewable_impressions denominator | Q3, Q7 robustness | Pending |
-| PD-04 | Deployment platform selection | AI Analyst/dashboard availability | Pending |
-| PD-05 | Attribution multi-match policy: last-click (proposed D-012) vs. first-click vs. other | Attributed orders/GMV/ROAS values; Q4, Q6, Q15 | Proposed — needs approval before finalizing attribution numbers |
+| PD-01 | DiD estimator: Callaway–Sant'Anna vs. Sun–Abraham vs. TWFE | Incrementality estimate validity | Resolved → D-016 (Callaway–Sant'Anna) |
+| PD-02 | Attribution window sensitivity (1h/6h/24h/48h) | Conversion rate, Q4, Q6, Q15 | Completed (sensitivity table in M2 report) |
+| PD-03 | CTR with viewable_impressions denominator | Q3, Q7 robustness | Reported in M2 report |
+| PD-04 | Deployment platform selection | AI Analyst/dashboard availability | Resolved → D-017 (Render, Dockerized FastAPI) |
+| PD-05 | Attribution multi-match policy: last-click (proposed D-012) vs. first-click vs. other | Attributed orders/GMV/ROAS values; Q4, Q6, Q15 | Resolved → D-016 (Last-click 24h, D-012) |

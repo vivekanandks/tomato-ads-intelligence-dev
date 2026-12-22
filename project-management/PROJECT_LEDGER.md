@@ -46,9 +46,16 @@ Submission deadline: 27 December 2026, 11:59 PM IST.
   int_orders, int_clicks, int_attribution), 103 pytest tests passing,
   documentation updated (D-012, D-013, D-014; PD-05 pending).
 - M1.3 Mart Models & Analytical Foundations: COMPLETE — 10 mart models (`dim_cities`, `dim_restaurants`, `dim_campaigns`, `dim_calendar`, `fct_orders`, `fct_ad_clicks`, `fct_ad_impressions`, `fct_sessions`, `mart_daily_metrics`, `mart_incrementality`), timestamp boundary bug fixed in `fct_ad_clicks`, ambiguous column fixed in `mart_incrementality`, `mart_daily_metrics` enriched with sessions/AOV/rates, 152 pytest tests passing (49 new mart/fact/dim/attribution tests), `docs/METRIC_DEFINITIONS.md`, `docs/DATA_DICTIONARY.md`, and `docs/DECISIONS.md` (D-015) updated.
-- Next: M2 — Answer all 15 business questions with SQL.
+- M2 (15 Business Questions): COMPLETE — all 15 questions answered via read-only SQL against M1.3 marts (`analysis/02_business_questions/business_questions.sql`, `business_questions_results.csv`, `M2_Business_Questions_Report.md`).
+- M3 (Causal Incrementality — CS-DiD): COMPLETE — Callaway–Sant'Anna ATT(`g, t`) on balanced `1,080 × 26 = 28,080` panel; ATT GMV = ₹1,499.25/rest-wk (95% CI `[₹1,071.66, ₹1,926.84]`), iROAS = **0.98x** vs attributed ROAS = **3.11x** (`3.17×` overstatement). Pre-trends & placebo pass. `PD-01` & `PD-05` resolved (`D-016`).
+- R Data-Quality Investigation: CLOSED — fixed city `setequal` validation (using `orders_std$city_standardized`), raw PK uniqueness (`FAIL`) + post-dedup reconciliation (`PASS`), and removed unsupported MCAR wording; script rerun and outputs regenerated.
+- M4 (Week-21 Root Cause): COMPLETE — LMDI decomposition + segment isolation identified Android `v7.4.0` × UPI regression in Kolkata (`606/940 = 64.47%` failure rate, `~₹348,880` direct loss, `86.7%` delivery-rate contribution); rainfall ruled out.
+- M5 (Dashboards + AI Analyst): COMPLETE — `semantic/metrics.yml`, `app/api/sql_guard.py`, `app/api/ai_analyst.py`, `app/api/main.py` (unified FastAPI dashboards + exact `POST /api/ask` contract).
+- M6 (AI Analyst Evaluation): COMPLETE — **20/20 (100%)** evaluation suite passing (`analysis/05_ai_analyst_eval/*`); documented failure case & preventive control.
+- M7 (Deployment Config + Executive PDF): COMPLETE — `Dockerfile`, `Procfile`, `docs/DEPLOYMENT.md` (`PD-04` → `D-017`, Render), and 2-page PDF (`docs/Tomato_Ads_Executive_Readout.pdf`). Live cloud deploy requires user's Render account.
+- M8 (Final Verification): COMPLETE — ready for diff review, commit, push, and live Render deployment.
 
-Overall project progress: ~45%
+Overall project progress: ~95% (only external Render deploy + final commit/submission remain)
 
 ---
 

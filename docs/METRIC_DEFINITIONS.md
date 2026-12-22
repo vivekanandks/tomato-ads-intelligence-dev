@@ -75,7 +75,7 @@ chosen operational definitions and rationale.
 - **Numerator / Denominator:** Numerator: `COUNT(DISTINCT order_id)` from `int_attribution` (24h window, same `customer_id` + `restaurant_id`, `order_ts > click_ts`, delivered only). Denominator: `COUNT(click_id)` from `fct_ad_clicks`.
 - **Source tables:** `int_attribution`, `fct_ad_clicks`, `mart_daily_metrics`
 - **Aggregation rules:** Ratio of sums. Return `NULL` when clicks = 0. In `mart_daily_metrics`, `attributed_orders` is grouped by `order_date` while `clicks` is grouped by `click_date` — aggregate over full periods for exact click-cohort alignment.
-- **Known limitations:** Depends on attribution window (1h: 1,749; 6h: 10,532; 24h: 42,176; 48h: 46,129 orders) and pending multi-match policy PD-05 (last-click proposed, not yet approved). Orders with missing `customer_id` cannot be matched (D-007).
+- **Known limitations:** Depends on attribution window (1h: 1,749; 6h: 10,532; 24h: 42,176; 48h: 46,129 orders). Last-click 24h policy adopted as canonical operational default (`D-012`/`D-016`, resolving `PD-05`). Orders with missing `customer_id` cannot be matched (D-007).
 
 ### Attributed ROAS
 - **Business definition:** Delivered GMV from ad-attributed orders per rupee of ad spend (descriptive, NOT causal).

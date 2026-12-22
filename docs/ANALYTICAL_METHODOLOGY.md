@@ -41,12 +41,17 @@ Y_it = α_i + λ_t + β·D_it + ε_it
 where α_i = restaurant fixed effects, λ_t = time fixed effects, D_it =
 treatment exposure indicator.
 
+### Implemented Estimator (`D-016`, Resolving `PD-01`)
+- **Primary:** Callaway–Sant'Anna (2021) group-time `ATT(g, t)` on a balanced `restaurant × project_week` panel (`1,080 × 26 = 28,080` rows), universal base period `g − 1`, never-treated controls (`669` restaurants across all 9 cities).
+- **Robustness checks:** Not-yet-treated controls, same-city never-treated controls, active-campaign-only weeks (`4,573` unit-weeks), separate Group 1 (W9–W11) and Group 2 (W17–W19) estimates, `-6w` shifted placebo test, and conventional TWFE diagnostic.
+- **Inference:** Restaurant-clustered analytical influence-function SEs (`1,080` units, primary) plus city-clustered SEs and Rademacher wild cluster bootstrap SEs (`B = 999`, 9 clusters). Note: for the within-city estimator, city-level influence-function sums cancel algebraically; use restaurant-clustered SEs there.
+- **Pre-trends:** Joint Wald test over `e = −8 … −2` (`GMV: χ²(7) = 8.17, p = 0.3181`; `Orders: χ²(7) = 7.68, p = 0.3618`).
+- **Artifacts:** `analysis/03_incrementality/run_incrementality.py`, `M3_Incrementality_Report.md`, CSVs, and 4 PNG figures.
+
 ### Staggered Rollout Concern
 Conventional two-way fixed-effects DiD can be biased when treatment effects
-vary by cohort or time. Will investigate:
-- Callaway–Sant'Anna group-time ATT approach, or
-- Sun–Abraham interaction-weighted event-study approach, or
-- Synthetic control / synthetic DiD (if few treated aggregate units)
+vary by cohort or time. TWFE (`₹1,632.70/wk` vs CS-DiD `₹1,499.25/wk`) is
+retained strictly as a diagnostic comparison.
 
 ### Assumptions
 1. Parallel trends: treated and control units would have followed similar

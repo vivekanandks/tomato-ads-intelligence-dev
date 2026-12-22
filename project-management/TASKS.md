@@ -53,72 +53,72 @@
 
 ## M2: 15 Business Questions (22 Dec)
 
-- [ ] Q1: Total GMV over six months
-- [ ] Q2: Restaurants that ran Boost at least once
-- [ ] Q3: Overall CTR of Boost
-- [ ] Q4: Share of Boost clicks that led to an order
-- [ ] Q5: Total ad spend
-- [ ] Q6: ROAS of Boost (sales measures at 3x)
-- [ ] Q7: City with highest CTR
-- [ ] Q8: Cuisine with best click-to-order conversion
-- [ ] Q9: AOV difference at Boost restaurants after launch
-- [ ] Q10: Week with lowest GMV in Kolkata and fall amount
-- [ ] Q11: Share of cancelled orders and payment-failed orders
-- [ ] Q12: Restaurant that spent most on Boost and amount
-- [ ] Q13: Share of ad spend from top 10% of advertisers
-- [ ] Q14: All-India GMV change week 21 vs week 20
-- [ ] Q15: Distinct customers who clicked then ordered from that restaurant
-- [ ] Validate all answers against definitions and data
-- [ ] Create answer table with question + SQL + answer
+- [x] Q1: Total GMV over six months
+- [x] Q2: Restaurants that ran Boost at least once
+- [x] Q3: Overall CTR of Boost
+- [x] Q4: Share of Boost clicks that led to an order
+- [x] Q5: Total ad spend
+- [x] Q6: ROAS of Boost (sales measures at 3x)
+- [x] Q7: City with highest CTR
+- [x] Q8: Cuisine with best click-to-order conversion
+- [x] Q9: AOV difference at Boost restaurants after launch
+- [x] Q10: Week with lowest GMV in Kolkata and fall amount
+- [x] Q11: Share of cancelled orders and payment-failed orders
+- [x] Q12: Restaurant that spent most on Boost and amount
+- [x] Q13: Share of ad spend from top 10% of advertisers
+- [x] Q14: All-India GMV change week 21 vs week 20
+- [x] Q15: Distinct customers who clicked then ordered from that restaurant
+- [x] Validate all answers against definitions and data
+- [x] Create answer table with question + SQL + answer
 
 ## M3: Incrementality (23 Dec)
 
-- [ ] Define estimand (ATT on orders/GMV, post-treatment horizon)
-- [ ] Define treatment unit (restaurant), adoption cohorts (campaign start dates)
-- [ ] Implement DiD estimator (TWFE as diagnostic, then cohort-aware)
-- [ ] Check parallel trends (event study, pre-treatment leads)
-- [ ] Cluster standard errors at city level
-- [ ] Report 95% confidence intervals
-- [ ] Sensitivity checks: comparison group, time window, influential units
-- [ ] Placebo tests (placebo dates, placebo outcomes)
-- [ ] Compare attributed ROAS vs incremental ROAS side by side
-- [ ] Document assumptions, limitations, uncertainty
+- [x] Define estimand (ATT on orders/GMV, post-treatment horizon)
+- [x] Define treatment unit (restaurant), adoption cohorts (campaign start dates)
+- [x] Implement DiD estimator (TWFE as diagnostic, then cohort-aware CS-DiD)
+- [x] Check parallel trends (event study, pre-treatment leads, joint Wald test)
+- [x] Cluster standard errors at restaurant & city levels (plus wild cluster bootstrap)
+- [x] Report 95% confidence intervals
+- [x] Sensitivity checks: comparison group, time window, active-only, rollout waves
+- [x] Placebo tests (6-week shifted cohorts in pre-actual weeks)
+- [x] Compare attributed ROAS vs incremental ROAS side by side
+- [x] Document assumptions, limitations, uncertainty
 
 ## M4: Week-21 Root Cause (24 Dec)
 
-- [ ] Reproduce week-21 GMV dip from raw data
-- [ ] Confirm affected city and comparison period
-- [ ] Rule out data-quality/ingestion/join issues
-- [ ] Decompose GMV = Traffic × Conversion × AOV
-- [ ] Drill into city, restaurant, campaign, day, weather, festivals, rollout
-- [ ] Compare week 21 with baseline periods
-- [ ] Quantify planted cause impact
-- [ ] Distinguish descriptive vs causal attribution
-- [ ] State further data needed for causality
+- [x] Reproduce week-21 GMV dip from raw data
+- [x] Confirm affected city and comparison period
+- [x] Rule out data-quality/ingestion/join issues
+- [x] Decompose GMV = Traffic × Conversion × AOV
+- [x] Drill into city, restaurant, campaign, day, weather, festivals, rollout
+- [x] Compare week 21 with baseline periods
+- [x] Quantify planted cause impact
+- [x] Distinguish descriptive vs causal attribution
+- [x] State further data needed for causality
 
 ## M5: Dashboards + AI Analyst (25 Dec)
 
-- [ ] Build ads-team dashboard (spend, attributed GMV/ROAS, incremental GMV/iROAS, trends, campaign/city, budget, incrementality summary, week-21)
-- [ ] Build restaurant-facing dashboard (own spend, impressions, clicks, orders, GMV, CTR, conversion, ROAS, no cross-restaurant data)
-- [ ] Create semantic/metrics.yml (canonical metric definitions)
-- [ ] Implement FastAPI POST /api/ask (exact contract preserved)
-- [ ] Implement read-only enforcement (DuckDB read-only, SQL allowlist)
-- [ ] Implement ambiguity detection → clarification
-- [ ] Implement refusal for write operations
+- [x] Build ads-team dashboard (spend, attributed GMV/ROAS, incremental GMV/iROAS, trends, campaign/city, budget, incrementality summary, week-21)
+- [x] Build restaurant-facing dashboard (own spend, impressions, clicks, orders, GMV, CTR, conversion, ROAS, no cross-restaurant data)
+- [x] Create semantic/metrics.yml (canonical metric definitions)
+- [x] Implement FastAPI POST /api/ask (exact contract preserved)
+- [x] Implement read-only enforcement (DuckDB read-only, SQL allowlist)
+- [x] Implement ambiguity detection → clarification
+- [x] Implement refusal for write operations
 
 ## M6: AI Analyst Evaluation (25 Dec)
 
-- [ ] Create 20 test questions (straightforward, grouped, date-range, ambiguous, clarification, incrementality, refusal, null)
-- [ ] Evaluate numerical correctness, SQL correctness, metric adherence, filter/grain, clarification, refusal, chart suitability
-- [ ] Report transparent accuracy measure with defined scoring rules
-- [ ] Document one failure case (question, wrong answer, why failed, detection, correct answer, preventive control)
+- [x] Create 20 test questions (straightforward, grouped, date-range, ambiguous, clarification, incrementality, refusal, null)
+- [x] Evaluate numerical correctness, SQL correctness, metric adherence, filter/grain, clarification, refusal, chart suitability
+- [x] Report transparent accuracy measure with defined scoring rules
+- [x] Document one failure case (question, wrong answer, why failed, detection, correct answer, preventive control)
 
 ## M7: Deployment + Executive PDF (26 Dec)
 
-- [ ] Deploy dashboard + AI Analyst (public, no login)
-- [ ] Run end-to-end tests
-- [ ] Create two-page executive readout PDF
-- [ ] Verify all links in incognito/private browser
+- [ ] Deploy dashboard + AI Analyst (public, no login — config ready in `Dockerfile`/`Procfile`/`docs/DEPLOYMENT.md`; requires external Render account)
+- [x] Run end-to-end tests
+- [x] Create two-page executive readout PDF
+- [ ] Verify all live links in incognito/private browser (after Render deploy)
 
 ## M8: Final Verification + Submission (27 Dec)
 

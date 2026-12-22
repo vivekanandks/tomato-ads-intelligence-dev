@@ -4,12 +4,12 @@
 |---|---|---|---|---|
 | M0: Data inspection & documentation | 21 Dec 2026 | Complete | Data audit, AGENTS.md, README.md, docs/*, project-management/* | Git init + first commit done |
 | M1: Data models & tests | 22 Dec 2026 | Complete | Staging, intermediate, and mart models, data tests, data dictionary, metric decisions | 7 staging + 4 intermediate + 10 mart models; 152 tests passing |
-| M2: 15 business questions | 22 Dec 2026 | Pending | Answer table with SQL for all 15 questions | Depends on M1 |
-| M3: Incrementality (DiD) | 23 Dec 2026 | Pending | Estimand, estimator, parallel trends checks, CIs, naive vs incremental ROAS | Depends on M1 |
-| M4: Week-21 root cause | 24 Dec 2026 | Pending | GMV decomposition, planted cause identified and quantified | Depends on M1 |
-| M5: Dashboards + AI Analyst | 25 Dec 2026 | Pending | Ads dashboard, restaurant dashboard, semantic YAML, POST /api/ask, read-only enforcement | Depends on M1, M3 |
-| M6: AI Analyst evaluation | 25 Dec 2026 | Pending | 20 test questions, accuracy report, failure case documented | Depends on M5 |
-| M7: Deployment + executive PDF | 26 Dec 2026 | Pending | Live links, end-to-end tests, two-page PDF | Depends on M5, M6 |
-| M8: Final verification + submission | 27 Dec 2026 | Pending | Incognito link checks, submission before 11:59 PM IST | Depends on M7 |
+| M2: 15 business questions | 22 Dec 2026 | Complete | Answer table with SQL for all 15 questions + sensitivity checks | `analysis/02_business_questions/*` (Q01–Q15 verified) |
+| M3: Incrementality (DiD) | 22 Dec 2026 | Complete | CS-DiD estimator, panel, parallel trends, CIs, placebo, naive vs iROAS | `analysis/03_incrementality/*`; iROAS 0.98x vs attributed 3.11x (`D-016`) |
+| M4: Week-21 root cause | 22 Dec 2026 | Complete | LMDI decomposition, Android 7.4.0 UPI bug isolated (~₹349k loss) | `analysis/04_root_cause/*` |
+| M5: Dashboards + AI Analyst | 22 Dec 2026 | Complete | FastAPI unified Ads/Restaurant dashboards, semantic YAML, `POST /api/ask`, SQL guard | `semantic/metrics.yml`, `app/api/*` |
+| M6: AI Analyst evaluation | 22 Dec 2026 | Complete | 20/20 test questions passing, failure case & preventive control documented | `analysis/05_ai_analyst_eval/*` |
+| M7: Deployment + executive PDF | 22 Dec 2026 | Implemented (live deploy pending) | Dockerfile, Procfile, `docs/DEPLOYMENT.md`, `requirements.txt`, 2-page PDF (`docs/Tomato_Ads_Executive_Readout.pdf`) | Live Render deploy requires external account + `tomato_ads.duckdb` build/mount |
+| M8: Final verification + submission | 22 Dec 2026 | Ready for commit/deploy | Local pipeline + 172 tests verified; public link check pending after Render deploy | Do not mark submitted until live link verified in incognito |
 
 **Scoring priority:** Incrementality (20), AI Analyst (18), Root cause (15), 15 business questions (15) before bonus features.
