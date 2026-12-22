@@ -20,9 +20,22 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = REPO_ROOT / "Dataset"
 STAGING_DIR = REPO_ROOT / "models" / "staging"
 INTERMEDIATE_DIR = REPO_ROOT / "models" / "intermediate"
+MARTS_DIR = REPO_ROOT / "models" / "marts"
 PIPELINE_SCRIPT = REPO_ROOT / "scripts" / "run_pipeline.py"
 
 INT_EXECUTION_ORDER = ["int_dates", "int_orders", "int_clicks", "int_attribution"]
+MARTS_EXECUTION_ORDER = [
+    "dim_cities",
+    "dim_restaurants",
+    "dim_campaigns",
+    "dim_calendar",
+    "fct_orders",
+    "fct_ad_clicks",
+    "fct_ad_impressions",
+    "fct_sessions",
+    "mart_daily_metrics",
+    "mart_incrementality",
+]
 
 
 def _execute_sql_files(
@@ -49,11 +62,13 @@ def _execute_sql_files(
 
 @pytest.fixture(scope="session")
 def con():
-    """Session-scoped in-memory DuckDB connection with all staging + intermediate models loaded."""
+    """Session-scoped in-memory DuckDB connection with all staging +
+    intermediate and mart models loaded."""
     con = duckdb.connect(":memory:")
     data_dir_str = str(DATA_DIR).replace("'", "''")
     _execute_sql_files(con, STAGING_DIR, data_dir_str)
     _execute_sql_files(con, INTERMEDIATE_DIR, data_dir_str, INT_EXECUTION_ORDER)
+    _execute_sql_files(con, MARTS_DIR, data_dir_str, MARTS_EXECUTION_ORDER)
     yield con
     con.close()
 
@@ -65,19 +80,21 @@ def tmp_con(tmp_path):
     data_dir_str = str(DATA_DIR).replace("'", "''")
     _execute_sql_files(con, STAGING_DIR, data_dir_str)
     _execute_sql_files(con, INTERMEDIATE_DIR, data_dir_str, INT_EXECUTION_ORDER)
+    _execute_sql_files(con, MARTS_DIR, data_dir_str, MARTS_EXECUTION_ORDER)
     yield con
     con.close()
 
 
 @pytest.fixture
 def all_tables(con):
-    """Return a dict of table_name -> row count for all staging + intermediate tables."""
+    """Return a dict of table_name -> row count for all staging, intermediate
+    and mart tables."""
     tables = {}
     for row in con.execute(
         "SELECT table_name FROM information_schema.tables WHERE table_schema='main'"
     ).fetchall():
         name = row[0]
-        if name.startswith(("stg_", "int_")):
+        if name.startswith(("stg_", "int_", "fct_", "dim_", "mart_")):
             tables[name] = con.execute(f"SELECT COUNT(*) FROM {name}").fetchone()[0]
     return tables
 
@@ -90,3 +107,6 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "intermediate: intermediate model tests")
     config.addinivalue_line("markers", "attribution: attribution model tests")
     config.addinivalue_line("markers", "date_dimension: date dimension tests")
+    config.addinivalue_line("markers", "mart: analytical mart tests")
+    config.addinivalue_line("markers", "fact: fact table tests")
+    config.addinivalue_line("markers", "dimension: dimension table tests")

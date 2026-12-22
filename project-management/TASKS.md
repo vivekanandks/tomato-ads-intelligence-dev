@@ -47,8 +47,9 @@
 ### Remaining
 - [x] Build intermediate models: int_orders, int_clicks, int_attribution, int_dates
 - [x] Add intermediate model tests (structural, attribution, date dimension)
-- [ ] Build mart models: fct_orders, fct_ad_clicks, fct_ad_impressions, fct_sessions, dim_restaurants, dim_campaigns, dim_dates
-- [ ] Build mart_daily_metrics and mart_incrementality
+- [x] Build mart models: fct_orders, fct_ad_clicks, fct_ad_impressions, fct_sessions, dim_cities, dim_restaurants, dim_campaigns, dim_calendar
+- [x] Build mart_daily_metrics and mart_incrementality
+- [x] Add mart/fact/dimension/attribution tests (`tests/test_marts.py` — 152 total tests passing)
 
 ## M2: 15 Business Questions (22 Dec)
 

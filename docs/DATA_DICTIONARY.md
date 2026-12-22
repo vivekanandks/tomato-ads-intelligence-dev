@@ -121,14 +121,20 @@ investigation (weather/festival effects).
 
 ## Derived / Analytical Tables
 
-| Table | Grain | Definition |
-|---|---|---|
-| dim_dates | date | Date dimension with week number, is_weekend, pre/post treatment flag |
-| fct_orders | order | Cleaned orders with normalized city, GMV = items_value + delivery_fee − discount |
-| fct_ad_clicks | click | Cleaned clicks with attributed spend |
-| fct_ad_impressions | campaign × day | Cleaned impressions |
-| mart_daily_metrics | city × date | Daily GMV, spend, orders, CTR, conversion rate, ROAS |
-| mart_incrementality | restaurant × period | DiD incremental orders, GMV, iROAS with CIs |
+| Table | Grain | Rows | Definition |
+|---|---|---|---|
+| dim_cities | city | 9 | Canonical cities with Boost rollout `city_group` and `boost_launch_date` |
+| dim_restaurants | restaurant_id | 1,080 | Restaurant dimension (city, cuisine, rating, avg_item_price, onboarded_at) |
+| dim_campaigns | campaign_id | 411 | Campaign dimension enriched with restaurant city/cuisine and `campaign_duration_days` |
+| dim_calendar | city × date | 1,638 | City-level calendar dimension with rainfall and festival flags (`int_dates` holds 182 date-level rows) |
+| fct_orders | order_id | 811,935 | Deduplicated order fact with normalized city, `project_week_number`, `gmv`, `delivered_gmv` |
+| fct_ad_clicks | click_id | 804,876 | Click fact with `is_pre_launch`, `is_before_campaign_start`, and `is_campaign_attributable` flags |
+| fct_ad_impressions | campaign_id × date | 30,821 | Impression fact at campaign × day grain with campaign/restaurant context |
+| fct_sessions | city × date × platform × app_version | 4,920 | Session traffic fact table |
+| mart_daily_metrics | city × date | 1,638 | Daily city-level GMV, orders, sessions, AOV, rates, spend, CTR, CPC, and attributed metrics |
+| mart_incrementality | restaurant_id | 1,080 | Descriptive restaurant-level pre/post aggregates for M3 DiD (411 treated, 669 control; no causal CI yet) |
+
+Note: Earlier design notes referenced `dim_dates`; M1.3 implements `dim_calendar` at `(city, date)` grain (1,638 rows) while keeping `int_dates` (182 rows) for date-level project week numbering.
 
 ## City Normalization Map
 

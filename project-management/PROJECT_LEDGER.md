@@ -2,9 +2,9 @@
 
 **Repository:** C:\Users\hp\Desktop\Vivekanand\Accio\tomato-ads-intelligence-dev
 **Last updated:** 22 December 2026
-**Git status:** Cloned from GitHub, up to date with origin/master (8 commits)
+**Git status:** 9 commits on master (latest `666ccb3`); M1.3 mart models and tests added (ready to commit)
 **Remote:** https://github.com/vivekanandks/tomato-ads-intelligence-dev.git (private)
-**Last commit hash:** a19079d
+**Last commit hash:** 666ccb3
 
 ---
 
@@ -45,10 +45,10 @@ Submission deadline: 27 December 2026, 11:59 PM IST.
 - M1.2 Intermediate Models: COMPLETE — 4 intermediate models (int_dates,
   int_orders, int_clicks, int_attribution), 103 pytest tests passing,
   documentation updated (D-012, D-013, D-014; PD-05 pending).
-- Next: Build mart models (fct_orders, fct_ad_clicks, fct_ad_impressions,
-  fct_sessions, dim_restaurants, dim_campaigns, dim_dates) — M1.3.
+- M1.3 Mart Models & Analytical Foundations: COMPLETE — 10 mart models (`dim_cities`, `dim_restaurants`, `dim_campaigns`, `dim_calendar`, `fct_orders`, `fct_ad_clicks`, `fct_ad_impressions`, `fct_sessions`, `mart_daily_metrics`, `mart_incrementality`), timestamp boundary bug fixed in `fct_ad_clicks`, ambiguous column fixed in `mart_incrementality`, `mart_daily_metrics` enriched with sessions/AOV/rates, 152 pytest tests passing (49 new mart/fact/dim/attribution tests), `docs/METRIC_DEFINITIONS.md`, `docs/DATA_DICTIONARY.md`, and `docs/DECISIONS.md` (D-015) updated.
+- Next: M2 — Answer all 15 business questions with SQL.
 
-Overall project progress: ~35%
+Overall project progress: ~45%
 
 ---
 
@@ -85,6 +85,7 @@ Overall project progress: ~35%
 | 22 Dec | M1.2 Intermediate Models — 4 intermediate SQL models built (int_dates, int_orders, int_clicks, int_attribution) with dependency-ordered pipeline execution | Verified | models/intermediate/*.sql, scripts/run_pipeline.py |
 | 22 Dec | M1.2 Automated tests — 103 pytest tests passing (63 staging + 40 intermediate: structural, data-quality, attribution, date dimension, reconciliation) | Verified | tests/test_*.py |
 | 22 Dec | M1.2 Documentation — ARCHITECTURE.md, DATA_DICTIONARY.md, DECISIONS.md updated; D-012 (attribution policy), D-013 (intermediate model design), D-014 (week numbering) recorded; PD-05 (attribution multi-match policy) flagged as pending | Verified | docs/DECISIONS.md, docs/DATA_DICTIONARY.md, docs/ARCHITECTURE.md |
+| 22 Dec | M1.3 Mart Models & Analytical Foundations — 10 mart SQL models built and validated (dim_cities, dim_restaurants, dim_campaigns, dim_calendar, fct_orders, fct_ad_clicks, fct_ad_impressions, fct_sessions, mart_daily_metrics, mart_incrementality); fixed fct_ad_clicks end-date boundary bug (10,896 clicks on end_date) and mart_incrementality BinderException; 152 pytest tests passing; D-015, DATA_DICTIONARY.md, METRIC_DEFINITIONS.md updated | Verified | models/marts/*.sql, tests/test_marts.py, data/staging_reconciliation.csv |
 
 ---
 
@@ -92,7 +93,7 @@ Overall project progress: ~35%
 
 | Activity | Started | Owner | Expected Completion |
 |---|---|---|---|
-| Mart models (fct_*, dim_*, mart_*) | 22 Dec | — | 23 Dec |
+| — | None in progress (M1.3 complete; M2 ready to start) | — | — | — |
 
 ---
 
@@ -230,11 +231,8 @@ The metric_spec.md explicitly flags: which revenue (GMV), which attribution wind
 
 ## Next Actionable Steps
 
-1. **Next:** Build mart models (fct_orders, fct_ad_clicks, fct_ad_impressions,
-   fct_sessions, dim_restaurants, dim_campaigns, dim_dates) — M1.3.
-2. **Then:** Build mart_daily_metrics and mart_incrementality.
-3. **Then:** Answer all 15 business questions with SQL (M2).
-4. **Then:** Incrementality DiD analysis and week-21 root cause (M3, M4).
-5. **Optional:** Push R audit outputs (analysis/r/outputs/) to GitHub.
+1. **Next:** Answer all 15 business questions with SQL (M2).
+2. **Then:** Incrementality DiD analysis (M3) and week-21 root cause (M4).
+3. **Optional:** Push R audit outputs (analysis/r/outputs/) and M1.3 commit to GitHub.
 
 **Last updated:** 22 December 2026

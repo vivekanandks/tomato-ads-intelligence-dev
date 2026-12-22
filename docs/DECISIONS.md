@@ -101,6 +101,17 @@ rationale. This file is updated whenever a decision is made or reversed.
 **Date:** 22 Dec 2026
 **Status:** Adopted
 
+## Decision D-015: M1.3 Mart Layer Design & Click Boundary Fix
+**Decision:** Ten mart models implemented under `models/marts/`: four dimensions (`dim_cities`, `dim_restaurants`, `dim_campaigns`, `dim_calendar`), four facts (`fct_orders`, `fct_ad_clicks`, `fct_ad_impressions`, `fct_sessions`), and two analytical marts (`mart_daily_metrics`, `mart_incrementality`). Key rules:
+- `fct_ad_clicks` flags `is_pre_launch` (`click_date < boost_launch_date`, 36 clicks, ₹337.97), `is_before_campaign_start` (`click_date < campaign_start_date`, 368 clicks total), and `is_campaign_attributable` (comparing `DATE` not raw `TIMESTAMP` against `campaign_end_date` so 10,896 clicks on `campaign_end_date` are classified properly; 804,508 in-flight clicks).
+- `mart_daily_metrics` aggregates each fact (orders, sessions, clicks, impressions, attribution) separately to `(city, date)` before left-joining onto `dim_calendar` to prevent join fan-out. Includes both `attributed_orders`/`attributed_gmv` (all clicks) and `campaign_attributed_orders`/`campaign_attributed_gmv` (in-flight clicks only).
+- `mart_incrementality` is a **descriptive** restaurant-level pre/post table (411 treated, 669 control; verified 1:1 campaign-to-restaurant) supporting M3 DiD estimation. Contains raw differences only — no causal claims or CIs until M3 (PD-01 pending).
+- `dim_calendar` (city × day, 1,638 rows) is used in place of the earlier planned `dim_dates` name; calendar-date grain (182 rows) remains available in `int_dates`.
+**Rationale:** Fixes the draft `mart_incrementality` ambiguous column BinderException and the `fct_ad_clicks` timestamp-vs-date boundary bug. Ensures zero fan-out and full source-to-mart reconciliation.
+**Source:** M1.3 handover requirements, automated profiling, `tests/test_marts.py`.
+**Date:** 22 Dec 2026
+**Status:** Adopted
+
 ## Pending Decisions
 
 | # | Decision Needed | Impact | Status |

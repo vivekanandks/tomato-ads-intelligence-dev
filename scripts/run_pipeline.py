@@ -1,22 +1,29 @@
-"""Tomato Ads Intelligence — Pipeline Runner (M1.1 + M1.2).
+"""Tomato Ads Intelligence — Pipeline Runner (M1.1 + M1.2 + M1.3).
 
-Executes staging SQL models, then intermediate SQL models, against DuckDB.
-Writes validated tables plus reconciliation and audit artifacts.
+Executes staging SQL models, then intermediate SQL models, then mart SQL
+models, against DuckDB. Writes validated tables plus reconciliation and audit
+artifacts.
 
 Model execution order (dependency-resolved):
   1. Seven staging models (models/staging/)
   2. Four intermediate models (models/intermediate/)
+  3. Ten mart models (models/marts/):
+     dim_cities, dim_restaurants, dim_campaigns, dim_calendar,
+     fct_orders, fct_ad_clicks, fct_ad_impressions, fct_sessions,
+     mart_daily_metrics, mart_incrementality
 
 Usage (from repo root):
     python scripts/run_pipeline.py
 
 Environment / CLI options:
-    TOMATO_DATA_DIR   / --data-dir   — directory containing source CSVs (default: ./Dataset)
-    TOMATO_DB_PATH    / --db-path    — DuckDB database file path (default: ./tomato_ads.duckdb)
-    TOMATO_MODELS_DIR / --models-dir — directory containing staging SQL models
-                                       (default: ./models/staging)
-    TOMATO_INT_MODELS_DIR            — directory containing intermediate SQL models
-                                       (default: ./models/intermediate)
+    TOMATO_DATA_DIR        / --data-dir        — directory containing source CSVs (default: ./Dataset)
+    TOMATO_DB_PATH         / --db-path         — DuckDB database file path (default: ./tomato_ads.duckdb)
+    TOMATO_MODELS_DIR      / --models-dir      — directory containing staging SQL models
+                                                   (default: ./models/staging)
+    TOMATO_INT_MODELS_DIR  / --int-models-dir  — directory containing intermediate SQL models
+                                                   (default: ./models/intermediate)
+    TOMATO_MARTS_MODELS_DIR/ --marts-models-dir— directory containing mart SQL models
+                                                   (default: ./models/marts)
 
 The existing DuckDB file is removed before rebuilding so the pipeline is
 fully reproducible from scratch. Only the .duckdb file is deleted — no
@@ -91,10 +98,12 @@ def run_pipeline(
     db_path: str | Path = "tomato_ads.duckdb",
     models_dir: str | Path = "models/staging",
     int_models_dir: str | Path = "models/intermediate",
+    marts_models_dir: str | Path = "models/marts",
 ) -> dict:
     data_dir = Path(data_dir).resolve()
     models_dir = Path(models_dir).resolve()
     int_models_dir = Path(int_models_dir).resolve()
+    marts_models_dir = Path(marts_models_dir).resolve()
     db_path = Path(db_path).resolve()
 
     if not data_dir.is_dir():
@@ -103,6 +112,8 @@ def run_pipeline(
         raise FileNotFoundError(f"Staging models directory not found: {models_dir}")
     if not int_models_dir.is_dir():
         raise FileNotFoundError(f"Intermediate models directory not found: {int_models_dir}")
+    if not marts_models_dir.is_dir():
+        raise FileNotFoundError(f"Mart models directory not found: {marts_models_dir}")
 
     # Remove existing DB so the pipeline is fully reproducible from scratch.
     # Only the .duckdb file is deleted — source CSVs are read-only and untouched.
@@ -173,6 +184,71 @@ def run_pipeline(
     # Combine results
     all_results = {**staging_results, **int_results}
 
+    # ------------------------------------------------------------------
+    # Tier 3: Mart models (depend on staging + intermediate).
+    # Execution order honors cross-model dependencies.
+    # ------------------------------------------------------------------
+    print("-" * 70)
+    print("Tier 3: Mart models")
+    print("-" * 70)
+    marts_execution_order = [
+        "dim_cities",
+        "dim_restaurants",
+        "dim_campaigns",
+        "dim_calendar",
+        "fct_orders",
+        "fct_ad_clicks",
+        "fct_ad_impressions",
+        "fct_sessions",
+        "mart_daily_metrics",
+        "mart_incrementality",
+    ]
+    marts_sql_files = {p.stem: p for p in marts_models_dir.glob("*.sql")}
+    marts_results: dict[str, dict] = {}
+    for model_name in marts_execution_order:
+        if model_name not in marts_sql_files:
+            raise FileNotFoundError(
+                f"Expected mart model '{model_name}' not found in {marts_models_dir}"
+            )
+        sql_path = marts_sql_files[model_name]
+        model_name = sql_path.stem
+        sql = load_sql_file(sql_path)
+        # Substitute the data directory path (harmless for marts that read
+        # tables rather than CSVs; kept for consistency with other tiers).
+        sql = sql.replace("'Dataset/", f"'{data_dir_str}/")
+        try:
+            con.execute(sql)
+            try:
+                count = con.execute(
+                    f"SELECT COUNT(*) FROM {model_name}"
+                ).fetchone()[0]
+            except Exception:
+                count = None
+            marts_results[model_name] = {
+                "status": "ok",
+                "row_count": count,
+                "error": None,
+                "tier": "mart",
+            }
+            print(
+                f"[OK] {model_name}: {count} rows"
+                if count is not None
+                else f"[OK] {model_name}"
+            )
+        except Exception as exc:  # noqa: BLE001
+            marts_results[model_name] = {
+                "status": "error",
+                "row_count": None,
+                "error": str(exc),
+                "tier": "mart",
+            }
+            print(f"[FAIL] {model_name}: {exc}")
+            con.close()
+            raise
+
+    # Combine all results
+    all_results = {**staging_results, **int_results, **marts_results}
+
     # Reconciliation: source CSV row counts vs staging/intermediate table counts.
     source_counts = {
         "orders": 813135,
@@ -209,12 +285,34 @@ def run_pipeline(
         "int_clicks": 804876,      # 1:1 with stg_ad_clicks (joins are 1:1)
         "int_dates": 182,          # 2026-04-06 to 2026-10-04 inclusive
         "int_attribution": None,   # variable — depends on attribution logic
+        # Marts (deterministic counts)
+        "dim_cities": 9,           # 9 canonical cities
+        "dim_restaurants": 1080,
+        "dim_campaigns": 411,
+        "dim_calendar": 1638,      # 9 cities × 182 dates
+        "fct_orders": 811935,      # 1:1 with int_orders
+        "fct_ad_clicks": 804876,   # 1:1 with int_clicks
+        "fct_ad_impressions": 30821,
+        "fct_sessions": 4920,
+        "mart_daily_metrics": 1638,  # 9 cities × 182 dates (from dim_calendar)
+        "mart_incrementality": 1080, # 1:1 with restaurants
     }
 
     recon: list[dict] = []
-    all_model_names = list(staging_results.keys()) + list(int_results.keys())
+    all_model_names = (
+        list(staging_results.keys())
+        + list(int_results.keys())
+        + list(marts_results.keys())
+    )
     for model_name in all_model_names:
-        source_name = model_name.replace("stg_", "").replace("int_", "")
+        source_name = (
+            model_name
+            .replace("stg_", "")
+            .replace("int_", "")
+            .replace("fct_", "")
+            .replace("dim_", "")
+            .replace("mart_", "")
+        )
         src_count = actual_source_counts.get(source_name)
         stage_count = all_results[model_name]["row_count"]
         expected = expected_counts.get(model_name)
@@ -259,7 +357,7 @@ def run_pipeline(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run Tomato Ads pipeline (M1.1 + M1.2)")
+    parser = argparse.ArgumentParser(description="Run Tomato Ads pipeline (M1.1 + M1.2 + M1.3)")
     parser.add_argument("--data-dir", default="Dataset", help="Source CSV directory")
     parser.add_argument("--db-path", default="tomato_ads.duckdb", help="DuckDB database path")
     parser.add_argument(
@@ -270,19 +368,29 @@ def main() -> int:
         default="models/intermediate",
         help="Intermediate SQL models directory",
     )
+    parser.add_argument(
+        "--marts-models-dir",
+        default="models/marts",
+        help="Mart SQL models directory",
+    )
     args = parser.parse_args()
 
     print("=" * 70)
-    print("Tomato Ads Intelligence — Pipeline Runner (M1.1 + M1.2)")
+    print("Tomato Ads Intelligence — Pipeline Runner (M1.1 + M1.2 + M1.3)")
     print("=" * 70)
     print(f"Data dir:        {args.data_dir}")
     print(f"DB path:         {args.db_path}")
     print(f"Staging models:  {args.models_dir}")
     print(f"Intermediate models: {args.int_models_dir}")
+    print(f"Mart models:     {args.marts_models_dir}")
     print("-" * 70)
 
     result = run_pipeline(
-        args.data_dir, args.db_path, args.models_dir, args.int_models_dir
+        args.data_dir,
+        args.db_path,
+        args.models_dir,
+        args.int_models_dir,
+        args.marts_models_dir,
     )
 
     print("-" * 70)
@@ -301,7 +409,7 @@ def main() -> int:
         print(f"\n{len(failures)} model(s) FAILED: {', '.join(failures)}")
         return 1
 
-    print("\nAll staging and intermediate models executed successfully.")
+    print("\nAll staging, intermediate, and mart models executed successfully.")
     return 0
 
 
