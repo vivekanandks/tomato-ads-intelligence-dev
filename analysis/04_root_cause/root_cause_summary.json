@@ -1,0 +1,56 @@
+{
+  "city": "Kolkata",
+  "week_20_gmv": 1886167.0,
+  "week_21_gmv": 1495020.0,
+  "total_change_inr": -391147.0,
+  "total_change_pct": -20.74,
+  "lmdi_factors": {
+    "sessions": {
+      "label": "sessions",
+      "w20": 19664.0,
+      "w21": 19382.0,
+      "pct_change": -1.434092758340114,
+      "gmv_contribution_inr": -24310.87763672157,
+      "share_of_drop_pct": 6.21527907326953
+    },
+    "attempt_rate": {
+      "label": "attempts/sessions",
+      "w20": 0.17915988608624897,
+      "w21": 0.17980600557218038,
+      "pct_change": 0.36063847775632085,
+      "gmv_contribution_inr": 6058.7167741065805,
+      "share_of_drop_pct": -1.5489615858249153
+    },
+    "delivery_rate": {
+      "label": "delivered/attempts",
+      "w20": 0.9491910303718422,
+      "w21": 0.775896700143472,
+      "pct_change": -18.25705518524366,
+      "gmv_contribution_inr": -339282.1300617457,
+      "share_of_drop_pct": 86.74031248143172
+    },
+    "aov": {
+      "label": "AOV",
+      "w20": 564.0451555023924,
+      "w21": 552.8920118343195,
+      "pct_change": -1.9773494301424865,
+      "gmv_contribution_inr": -33612.70907564089,
+      "share_of_drop_pct": 8.593370031124076
+    }
+  },
+  "planted_cause": "Android app v7.4.0 UPI payment failure regression (2026-08-24 to 2026-08-29; resolved by v7.4.1 on 2026-08-30)",
+  "android_740_upi_attempts": 940,
+  "android_740_upi_failures": 606,
+  "android_740_upi_fail_rate_pct": 64.47,
+  "baseline_w20_upi_fail_rate_pct": 1.29,
+  "excess_failures_android_740_upi": 593.9,
+  "estimated_lost_gmv_android_740_upi_inr": 348880.2,
+  "other_cities_with_740": [
+    {
+      "city": "Kolkata",
+      "attempts": 1374,
+      "pay_fail": 618,
+      "pay_fail_pct": 44.98
+    }
+  ]
+}

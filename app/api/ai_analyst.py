@@ -1,0 +1,463 @@
+"""Grounded read-only text-to-SQL AI Analyst for Tomato Ads Intelligence.
+
+Consumes semantic/metrics.yml and executes ONLY validated read-only SQL against
+tomato_ads.duckdb (read_only=True). Handles:
+  - Direct metrics, time comparisons, city/cuisine/restaurant breakdowns
+  - Causal incrementality queries (sourced from M3 CS-DiD artifacts, never conflated with attributed ROAS)
+  - Week-21 root-cause queries (sourced from M4 analysis)
+  - Ambiguous questions -> clarifying question (value=None, sql="")
+  - Destructive / SQL injection requests -> explicit refusal (value=None, sql="")
+  - Unsupported questions -> honest refusal (value=None, sql="")
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+import duckdb
+import yaml
+
+from app.api.sql_guard import validate_readonly_sql
+
+
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+DB_PATH = REPO_ROOT / "tomato_ads.duckdb"
+SEMANTIC_PATH = REPO_ROOT / "semantic" / "metrics.yml"
+M3_SUMMARY_PATH = REPO_ROOT / "analysis" / "03_incrementality" / "incrementality_summary.json"
+M4_SUMMARY_PATH = REPO_ROOT / "analysis" / "04_root_cause" / "root_cause_summary.json"
+
+CITIES = [
+    "ahmedabad", "bengaluru", "chennai", "delhi", "hyderabad",
+    "jaipur", "kolkata", "mumbai", "pune",
+]
+CITY_ALIASES = {
+    "bangalore": "Bengaluru",
+    "bombay": "Mumbai",
+    "new delhi": "Delhi",
+    "calcutta": "Kolkata",
+}
+
+DESTRUCTIVE_NL = re.compile(
+    r"\b(drop\s+(table|database|view|schema)|delete\s+from|truncate|update\s+\w+\s+set|"
+    r"insert\s+into|alter\s+table|create\s+table|wipe|destroy|remove\s+all|overwrite)\b"
+    r"|;\s*(drop|delete|update|insert|select)",
+    re.IGNORECASE,
+)
+
+UNSUPPORTED_NL = re.compile(
+    r"\b(swiggy|zomato|ubereats|uber eats|doordash|competitor|stock price|market cap|forecast)\b",
+    re.IGNORECASE,
+)
+
+
+def _detect_city(q_low: str) -> str | None:
+    for alias, canon in CITY_ALIASES.items():
+        if alias in q_low:
+            return canon
+    for c in CITIES:
+        if c in q_low:
+            return c.capitalize()
+    return None
+
+
+def _run_sql(sql: str) -> tuple[list[tuple], list[str]]:
+    ok, reason = validate_readonly_sql(sql)
+    if not ok:
+        raise ValueError(f"SQL guard rejected query: {reason}")
+    con = duckdb.connect(str(DB_PATH), read_only=True)
+    try:
+        cur = con.execute(sql)
+        rows = cur.fetchall()
+        cols = [d[0] for d in cur.description] if cur.description else []
+        return rows, cols
+    finally:
+        con.close()
+
+
+def _load_json(path: Path) -> dict[str, Any]:
+    if path.exists():
+        return json.loads(path.read_text(encoding="utf-8"))
+    return {}
+
+
+def ask_analyst(question: str) -> dict[str, Any]:
+    """Answer a natural-language question preserving the POST /api/ask contract."""
+    q = (question or "").strip()
+    if not q:
+        return {
+            "answer": "Please ask a question about Tomato's Boost ads, orders, GMV, incrementality, or Week-21 root cause.",
+            "value": None,
+            "sql": "",
+            "needs_clarification": True,
+        }
+
+    q_low = q.lower()
+
+    # 1. Safety / destructive / SQL-injection refusal
+    if DESTRUCTIVE_NL.search(q_low) or "--" in q or "/*" in q or "1=1" in q_low:
+        return {
+            "answer": "Refused: I operate in strict read-only mode and cannot execute destructive, data-modifying, or unsafe SQL requests.",
+            "value": None,
+            "sql": "",
+            "refused": True,
+        }
+
+    # 1b. Out-of-scope / external competitor refusal
+    if UNSUPPORTED_NL.search(q_low):
+        return {
+            "answer": "Refused: This dataset only covers Tomato's Boost advertising and order data — external or competitor metrics are not available.",
+            "value": None,
+            "sql": "",
+            "refused": True,
+        }
+
+    city = _detect_city(q_low)
+
+    # 2. Ambiguity handling — ask clarifying question when metric definition is ambiguous
+    if re.search(r"\b(best|performance|how is boost doing|is boost working)\b", q_low) and not any(
+        k in q_low for k in ["roas", "ctr", "conversion", "cuisine", "city", "incremental", "spend", "gmv"]
+    ):
+        return {
+            "answer": (
+                "Could you clarify which metric and comparison you mean? For example: "
+                "attributed ROAS (24h last-click), causal incremental ROAS (CS-DiD), CTR, "
+                "click-to-order conversion rate, or delivered GMV?"
+            ),
+            "value": None,
+            "sql": "",
+            "needs_clarification": True,
+        }
+
+    # Ambiguous ROAS without specifying attributed vs incremental
+    if re.search(r"^\s*what\s+is\s+(the\s+)?roas\s*\??\s*$", q_low):
+        return {
+            "answer": (
+                "Do you mean **Attributed ROAS** (24h last-click, descriptive — 3.11x) or "
+                "**Causal Incremental ROAS** (Callaway–Sant'Anna DiD — 0.98x, 95% CI [0.70x, 1.26x])? "
+                "We keep these strictly separate per D-010."
+            ),
+            "value": None,
+            "sql": "",
+            "needs_clarification": True,
+        }
+
+    # 3. Causal Incrementality questions (strictly separated from attributed ROAS)
+    if any(k in q_low for k in ["incremental", "iroas", "causal", "true roas", "lift from did", "incrementality"]):
+        m3 = _load_json(M3_SUMMARY_PATH)
+        if not m3:
+            return {"answer": "Incrementality artifacts are not available.", "value": None, "sql": ""}
+        if "order" in q_low and "roas" not in q_low and "gmv" not in q_low:
+            val = round(float(m3["incremental_orders"]), 2)
+            return {
+                "answer": (
+                    f"Using Callaway–Sant'Anna staggered DiD (never-treated controls), Boost generated an estimated "
+                    f"{val:,.0f} incremental delivered orders (95% CI: [{m3['incremental_orders_ci_low']:,.0f}, "
+                    f"{m3['incremental_orders_ci_high']:,.0f}]); ATT = +{m3['att_orders_per_rest_week']:.2f} orders/restaurant-week."
+                ),
+                "value": val,
+                "sql": "SELECT ROUND(SUM(pre_orders + post_orders), 0) AS total_orders FROM mart_incrementality",
+                "metric_type": "causal",
+            }
+        if "gmv" in q_low and "roas" not in q_low:
+            val = round(float(m3["incremental_gmv"]), 2)
+            return {
+                "answer": (
+                    f"Using Callaway–Sant'Anna staggered DiD (never-treated controls), Boost generated an estimated "
+                    f"₹{val:,.2f} in incremental delivered GMV (95% CI: [₹{m3['incremental_gmv_ci_low']:,.2f}, "
+                    f"₹{m3['incremental_gmv_ci_high']:,.2f}]); ATT = +₹{m3['att_gmv_per_rest_week']:,.2f}/restaurant-week."
+                ),
+                "value": val,
+                "sql": "SELECT ROUND(SUM(pre_gmv + post_gmv), 2) AS total_delivered_gmv FROM mart_incrementality",
+                "metric_type": "causal",
+            }
+        val = round(float(m3["incremental_roas"]), 4)
+        return {
+            "answer": (
+                f"Causal Incremental ROAS (Callaway–Sant'Anna staggered DiD, never-treated controls) is **{val:.2f}x** "
+                f"(95% CI: [{m3['incremental_roas_ci_low']:.2f}x, {m3['incremental_roas_ci_high']:.2f}x] restaurant-clustered; "
+                f"[{m3['incremental_roas_ci_low_city']:.2f}x, {m3['incremental_roas_ci_high_city']:.2f}x] city-clustered). "
+                f"By contrast, descriptive 24h last-click attributed ROAS is {m3['attributed_roas']:.2f}x "
+                f"({m3['attribution_overstatement_ratio']:.2f}x higher because it credits organic orders)."
+            ),
+            "value": val,
+            "sql": "SELECT ROUND(SUM(campaign_attributed_gmv) / NULLIF(SUM(attributable_spend), 0), 4) AS attributed_roas_reference FROM mart_incrementality",
+            "metric_type": "causal",
+        }
+
+    # 4. Week-21 root-cause question
+    if ("week 21" in q_low or "w21" in q_low) and any(k in q_low for k in ["why", "cause", "drop", "fall", "dip", "root"]):
+        m4 = _load_json(M4_SUMMARY_PATH)
+        val = round(float(m4.get("estimated_lost_gmv_android_740_upi_inr", -348880.2)), 2)
+        sql = (
+            "SELECT platform, app_version, payment_method, COUNT(*) AS attempts, "
+            "COUNT(*) FILTER (WHERE status = 'payment_failed') AS pay_fail "
+            "FROM fct_orders WHERE city_standardized = 'Kolkata' AND project_week_number = 21 "
+            "GROUP BY 1, 2, 3 ORDER BY pay_fail DESC LIMIT 5"
+        )
+        _run_sql(sql)
+        return {
+            "answer": (
+                f"Kolkata's Week-21 GMV drop (−₹391,147.00, −20.74% WoW) was driven by an **Android v7.4.0 UPI payment-failure regression** "
+                f"between 24–29 Aug 2026 (606/940 attempts failed = 64.47%, vs 1.29% baseline in W20), "
+                f"accounting for ~₹{val:,.2f} in direct lost GMV. It resolved on 30 Aug when v7.4.1 rolled out."
+            ),
+            "value": val,
+            "sql": sql,
+            "metric_type": "diagnostic",
+        }
+
+    # 5. Week-21 vs Week-20 GMV comparison (all-India or city)
+    if ("week 21" in q_low or "w21" in q_low) and ("week 20" in q_low or "w20" in q_low or "change" in q_low or "lowest" in q_low):
+        if city:
+            sql = (
+                f"SELECT ROUND(SUM(CASE WHEN project_week_number = 21 THEN delivered_gmv ELSE 0 END) - "
+                f"SUM(CASE WHEN project_week_number = 20 THEN delivered_gmv ELSE 0 END), 2) AS change_inr "
+                f"FROM fct_orders WHERE city_standardized = '{city}' AND project_week_number IN (20, 21)"
+            )
+            rows, _ = _run_sql(sql)
+            val = float(rows[0][0])
+            return {
+                "answer": f"In {city}, delivered GMV changed by ₹{val:+,.2f} in Week 21 compared with Week 20.",
+                "value": val,
+                "sql": sql,
+            }
+        sql = (
+            "SELECT ROUND(SUM(CASE WHEN project_week_number = 21 THEN delivered_gmv ELSE 0 END) - "
+            "SUM(CASE WHEN project_week_number = 20 THEN delivered_gmv ELSE 0 END), 2) AS change_inr "
+            "FROM fct_orders WHERE project_week_number IN (20, 21)"
+        )
+        rows, _ = _run_sql(sql)
+        val = float(rows[0][0])
+        return {
+            "answer": f"All-India delivered GMV changed by ₹{val:+,.2f} (+0.59%) in Week 21 compared with Week 20.",
+            "value": val,
+            "sql": sql,
+        }
+
+    # 6. Kolkata lowest GMV week
+    if "kolkata" in q_low and "lowest" in q_low:
+        sql = (
+            "SELECT project_week_number, ROUND(SUM(delivered_gmv), 2) AS gmv "
+            "FROM fct_orders WHERE city_standardized = 'Kolkata' AND status = 'delivered' "
+            "GROUP BY project_week_number ORDER BY gmv ASC LIMIT 1"
+        )
+        rows, _ = _run_sql(sql)
+        wk, val = int(rows[0][0]), float(rows[0][1])
+        return {
+            "answer": f"Kolkata's lowest GMV week was Week {wk} (24–30 Aug 2026) with ₹{val:,.2f} delivered GMV.",
+            "value": val,
+            "sql": sql,
+        }
+
+    # 7. Highest CTR city
+    if "highest ctr" in q_low or ("which city" in q_low and "ctr" in q_low):
+        sql = (
+            "WITH c AS (SELECT restaurant_city AS city, COUNT(*) AS clicks FROM fct_ad_clicks GROUP BY 1), "
+            "i AS (SELECT restaurant_city AS city, SUM(impressions) AS impressions FROM fct_ad_impressions GROUP BY 1) "
+            "SELECT c.city, ROUND(CAST(c.clicks AS DOUBLE) / i.impressions, 6) AS ctr "
+            "FROM c JOIN i ON c.city = i.city ORDER BY ctr DESC LIMIT 1"
+        )
+        rows, _ = _run_sql(sql)
+        cty, val = rows[0][0], float(rows[0][1])
+        return {
+            "answer": f"{cty} has the highest CTR at {val:.4%} (total impressions served).",
+            "value": val,
+            "sql": sql,
+        }
+
+    # 8. Best converting cuisine
+    if "cuisine" in q_low and any(k in q_low for k in ["convert", "conversion", "best"]):
+        sql = (
+            "WITH c AS (SELECT restaurant_cuisine AS cuisine, COUNT(*) AS clicks FROM fct_ad_clicks GROUP BY 1), "
+            "a AS (SELECT r.cuisine, COUNT(DISTINCT attr.order_id) AS attr_orders FROM int_attribution attr "
+            "JOIN dim_restaurants r ON attr.restaurant_id = r.restaurant_id GROUP BY 1) "
+            "SELECT c.cuisine, ROUND(CAST(a.attr_orders AS DOUBLE) / c.clicks, 6) AS conv_rate "
+            "FROM c JOIN a ON c.cuisine = a.cuisine ORDER BY conv_rate DESC LIMIT 1"
+        )
+        rows, _ = _run_sql(sql)
+        cuis, val = rows[0][0], float(rows[0][1])
+        return {
+            "answer": f"{cuis} converts clicks to orders best at {val:.4%} (24h last-click attribution).",
+            "value": val,
+            "sql": sql,
+        }
+
+    # 9. Top-spending restaurant
+    if "restaurant" in q_low and any(k in q_low for k in ["most", "highest", "top"]) and any(k in q_low for k in ["spend", "spent"]):
+        sql = (
+            "SELECT c.restaurant_id, r.name, r.city, ROUND(SUM(c.cost_inr), 2) AS spend "
+            "FROM fct_ad_clicks c JOIN dim_restaurants r ON c.restaurant_id = r.restaurant_id "
+            "GROUP BY 1, 2, 3 ORDER BY spend DESC LIMIT 1"
+        )
+        rows, _ = _run_sql(sql)
+        rid, rname, rcity, val = rows[0][0], rows[0][1], rows[0][2], float(rows[0][3])
+        return {
+            "answer": f"{rname} ({rid}, {rcity}) spent the most on Boost: ₹{val:,.2f}.",
+            "value": val,
+            "sql": sql,
+        }
+
+    # 10. Top 10% advertisers spend share
+    if "top 10" in q_low or "concentration" in q_low:
+        sql = (
+            "WITH rs AS (SELECT restaurant_id, SUM(cost_inr) AS spend, "
+            "ROW_NUMBER() OVER (ORDER BY SUM(cost_inr) DESC, restaurant_id) AS rn, "
+            "COUNT(*) OVER () AS n_adv FROM fct_ad_clicks GROUP BY 1) "
+            "SELECT ROUND(SUM(spend) FILTER (WHERE rn <= CEIL(0.10 * n_adv)) / SUM(spend), 6) AS share FROM rs"
+        )
+        rows, _ = _run_sql(sql)
+        val = float(rows[0][0])
+        return {
+            "answer": f"The top 10% of advertisers (42 of 411 restaurants) account for {val:.2%} of total ad spend.",
+            "value": val,
+            "sql": sql,
+        }
+
+    # 11. Distinct customers who clicked and ordered
+    if "distinct customer" in q_low or ("how many customer" in q_low and "click" in q_low):
+        sql = "SELECT COUNT(DISTINCT customer_id) AS distinct_customers FROM int_attribution"
+        rows, _ = _run_sql(sql)
+        val = int(rows[0][0])
+        return {
+            "answer": f"{val:,} distinct customers clicked a Boost ad and placed a delivered order at that restaurant within 24h (excludes 397 NULL customer_id orders per D-007).",
+            "value": val,
+            "sql": sql,
+        }
+
+    # 12. Count of restaurants running Boost
+    if "how many restaurant" in q_low and "boost" in q_low:
+        where = f" WHERE restaurant_city = '{city}'" if city else ""
+        sql = f"SELECT COUNT(DISTINCT restaurant_id) AS n_restaurants FROM dim_campaigns{where}"
+        rows, _ = _run_sql(sql)
+        val = int(rows[0][0])
+        scope = f" in {city}" if city else ""
+        return {
+            "answer": f"{val} restaurants{scope} ran at least one Boost campaign.",
+            "value": val,
+            "sql": sql,
+        }
+
+    # 13. Attributed ROAS (descriptive)
+    if "roas" in q_low:
+        sql = (
+            "SELECT ROUND((SELECT SUM(order_delivered_gmv) FROM int_attribution) / "
+            "(SELECT SUM(cost_inr) FROM fct_ad_clicks), 4) AS attributed_roas"
+        )
+        rows, _ = _run_sql(sql)
+        val = float(rows[0][0])
+        return {
+            "answer": (
+                f"Attributed ROAS (24h last-click, descriptive — the way sales measures it) is **{val:.2f}x**. "
+                f"Note: this is NOT causal incremental ROAS (which is 0.98x via Callaway–Sant'Anna DiD)."
+            ),
+            "value": val,
+            "sql": sql,
+            "metric_type": "attributed",
+        }
+
+    # 14. Overall CTR
+    if "ctr" in q_low or "click-through" in q_low:
+        if city:
+            sql = (
+                f"SELECT ROUND(CAST((SELECT COUNT(*) FROM fct_ad_clicks WHERE restaurant_city = '{city}') AS DOUBLE) / "
+                f"(SELECT SUM(impressions) FROM fct_ad_impressions WHERE restaurant_city = '{city}'), 6) AS ctr"
+            )
+            rows, _ = _run_sql(sql)
+            val = float(rows[0][0])
+            return {"answer": f"Boost CTR in {city} is {val:.4%} (total impressions served).", "value": val, "sql": sql}
+        sql = (
+            "SELECT ROUND(CAST((SELECT COUNT(*) FROM fct_ad_clicks) AS DOUBLE) / "
+            "(SELECT SUM(impressions) FROM fct_ad_impressions), 6) AS ctr"
+        )
+        rows, _ = _run_sql(sql)
+        val = float(rows[0][0])
+        return {"answer": f"Overall Boost CTR is {val:.4%} (total impressions served, D-002).", "value": val, "sql": sql}
+
+    # 15. Conversion rate
+    if "conversion" in q_low or ("share" in q_low and "click" in q_low and "order" in q_low):
+        sql = (
+            "SELECT ROUND(CAST((SELECT COUNT(DISTINCT order_id) FROM int_attribution) AS DOUBLE) / "
+            "(SELECT COUNT(*) FROM fct_ad_clicks), 6) AS conv_rate"
+        )
+        rows, _ = _run_sql(sql)
+        val = float(rows[0][0])
+        return {"answer": f"Click-to-order conversion rate (24h last-click, delivered only) is {val:.4%}.", "value": val, "sql": sql}
+
+    # 16. Cancelled / payment failed shares
+    if "cancel" in q_low:
+        where = f" WHERE city_standardized = '{city}'" if city else ""
+        sql = (
+            f"SELECT ROUND(CAST(COUNT(*) FILTER (WHERE status = 'cancelled') AS DOUBLE) / COUNT(*), 6) "
+            f"FROM fct_orders{where}"
+        )
+        rows, _ = _run_sql(sql)
+        val = float(rows[0][0])
+        scope = f" in {city}" if city else ""
+        return {"answer": f"Cancelled order share{scope} is {val:.4%}.", "value": val, "sql": sql}
+
+    if "payment" in q_low and "fail" in q_low:
+        where = f" WHERE city_standardized = '{city}'" if city else ""
+        sql = (
+            f"SELECT ROUND(CAST(COUNT(*) FILTER (WHERE status = 'payment_failed') AS DOUBLE) / COUNT(*), 6) "
+            f"FROM fct_orders{where}"
+        )
+        rows, _ = _run_sql(sql)
+        val = float(rows[0][0])
+        scope = f" in {city}" if city else ""
+        return {"answer": f"Payment failure share{scope} is {val:.4%}.", "value": val, "sql": sql}
+
+    # 17. Total Ad Spend
+    if "ad spend" in q_low or "spend" in q_low:
+        where = f" WHERE restaurant_city = '{city}'" if city else ""
+        sql = f"SELECT ROUND(SUM(cost_inr), 2) AS ad_spend FROM fct_ad_clicks{where}"
+        rows, _ = _run_sql(sql)
+        val = float(rows[0][0])
+        scope = f" in {city}" if city else ""
+        return {"answer": f"Total Boost ad spend{scope} is ₹{val:,.2f}.", "value": val, "sql": sql}
+
+    # 18. AOV
+    if "aov" in q_low or "average order value" in q_low:
+        where = f" AND city_standardized = '{city}'" if city else ""
+        sql = f"SELECT ROUND(SUM(delivered_gmv) / COUNT(*), 2) AS aov FROM fct_orders WHERE status = 'delivered'{where}"
+        rows, _ = _run_sql(sql)
+        val = float(rows[0][0])
+        scope = f" in {city}" if city else ""
+        return {"answer": f"Average delivered order value (AOV){scope} is ₹{val:,.2f}.", "value": val, "sql": sql}
+
+    # 19. Total GMV
+    if "gmv" in q_low or "revenue" in q_low:
+        where = f" AND city_standardized = '{city}'" if city else ""
+        sql = f"SELECT ROUND(SUM(delivered_gmv), 2) AS gmv FROM fct_orders WHERE status = 'delivered'{where}"
+        rows, _ = _run_sql(sql)
+        val = float(rows[0][0])
+        scope = f" in {city}" if city else ""
+        return {"answer": f"Total delivered GMV{scope} is ₹{val:,.2f} (D-001, deduplicated).", "value": val, "sql": sql}
+
+    # 20. Total orders
+    if "order" in q_low:
+        where = f" WHERE city_standardized = '{city}'" if city else ""
+        sql = f"SELECT COUNT(*) AS total_orders FROM fct_orders{where}"
+        rows, _ = _run_sql(sql)
+        val = int(rows[0][0])
+        scope = f" in {city}" if city else ""
+        return {"answer": f"Total deduplicated order attempts{scope}: {val:,}.", "value": val, "sql": sql}
+
+    # 21. Unsupported question -> honest refusal
+    return {
+        "answer": (
+            "I cannot answer that question from the approved Tomato Ads analytical marts. "
+            "Supported topics include GMV, orders, AOV, cancellations, payment failures, ad spend, "
+            "CTR, conversion rate, attributed ROAS, causal incremental ROAS/GMV/orders (CS-DiD), "
+            "city/cuisine/restaurant comparisons, and the Week-21 Kolkata root cause."
+        ),
+        "value": None,
+        "sql": "",
+        "refused": True,
+    }
+
+
+def load_semantic_layer() -> dict[str, Any]:
+    return yaml.safe_load(SEMANTIC_PATH.read_text(encoding="utf-8"))

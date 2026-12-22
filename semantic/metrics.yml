@@ -1,0 +1,182 @@
+version: "1.0"
+project: "tomato-ads-intelligence"
+source_of_truth: "docs/METRIC_DEFINITIONS.md"
+decisions:
+  attribution_policy: "D-012 / D-016 (last-click, 24h window, same customer_id + restaurant_id, delivered only)"
+  incrementality_estimator: "D-016 (Callaway-Sant'Anna ATT(g,t), never-treated controls, restaurant x week panel)"
+  separation_rule: "D-010 (attributed ROAS and causal incremental ROAS strictly separate everywhere)"
+
+metrics:
+  gmv:
+    label: "Delivered GMV"
+    type: "descriptive"
+    unit: "INR"
+    grain: "order"
+    source_table: "fct_orders"
+    sql: "ROUND(SUM(delivered_gmv), 2)"
+    filter: "status = 'delivered'"
+    dimensions: ["city_standardized", "restaurant_id", "project_week_number", "order_date", "platform", "app_version", "payment_method"]
+    caveat: "Includes 382 delivered orders (214,164 INR) with NULL customer_id (D-007)."
+
+  orders:
+    label: "Orders"
+    type: "descriptive"
+    unit: "orders"
+    grain: "order"
+    source_table: "fct_orders"
+    sql: "COUNT(*)"
+    dimensions: ["city_standardized", "restaurant_id", "project_week_number", "order_date", "status", "platform", "app_version", "payment_method"]
+
+  delivered_orders:
+    label: "Delivered Orders"
+    type: "descriptive"
+    unit: "orders"
+    grain: "order"
+    source_table: "fct_orders"
+    sql: "COUNT(*) FILTER (WHERE status = 'delivered')"
+    dimensions: ["city_standardized", "restaurant_id", "project_week_number", "order_date"]
+
+  aov:
+    label: "Average Order Value (AOV)"
+    type: "descriptive"
+    unit: "INR"
+    grain: "order"
+    source_table: "fct_orders"
+    sql: "ROUND(SUM(delivered_gmv) / NULLIF(COUNT(*) FILTER (WHERE status = 'delivered'), 0), 2)"
+    dimensions: ["city_standardized", "restaurant_id", "project_week_number"]
+
+  ad_spend:
+    label: "Ad Spend"
+    type: "descriptive"
+    unit: "INR"
+    grain: "click"
+    source_table: "fct_ad_clicks"
+    sql: "ROUND(SUM(cost_inr), 2)"
+    dimensions: ["restaurant_city", "restaurant_id", "campaign_id", "click_date", "restaurant_cuisine"]
+    caveat: "Includes 36 pre-launch clicks (337.97 INR). Use is_campaign_attributable = TRUE for in-flight spend."
+
+  impressions:
+    label: "Impressions Served"
+    type: "descriptive"
+    unit: "impressions"
+    grain: "campaign_id x date"
+    source_table: "fct_ad_impressions"
+    sql: "SUM(impressions)"
+    dimensions: ["restaurant_city", "restaurant_id", "campaign_id", "date", "restaurant_cuisine"]
+
+  clicks:
+    label: "Ad Clicks"
+    type: "descriptive"
+    unit: "clicks"
+    grain: "click"
+    source_table: "fct_ad_clicks"
+    sql: "COUNT(*)"
+    dimensions: ["restaurant_city", "restaurant_id", "campaign_id", "click_date", "restaurant_cuisine"]
+
+  ctr:
+    label: "Click-Through Rate (CTR)"
+    type: "descriptive"
+    unit: "ratio"
+    grain: "campaign_id x date"
+    source_table: "fct_ad_clicks + fct_ad_impressions"
+    sql: "ROUND(CAST(clicks AS DOUBLE) / NULLIF(impressions, 0), 6)"
+    dimensions: ["restaurant_city", "campaign_id", "date"]
+    caveat: "Denominator is total impressions served (D-002), not viewable_impressions."
+
+  cpc:
+    label: "Cost Per Click (CPC)"
+    type: "descriptive"
+    unit: "INR"
+    grain: "click"
+    source_table: "fct_ad_clicks"
+    sql: "ROUND(SUM(cost_inr) / NULLIF(COUNT(*), 0), 4)"
+    dimensions: ["restaurant_city", "restaurant_id", "campaign_id"]
+
+  conversion_rate:
+    label: "Click-to-Order Conversion Rate (24h Last-Click)"
+    type: "attributed"
+    unit: "ratio"
+    grain: "click -> order"
+    source_table: "int_attribution + fct_ad_clicks"
+    sql: "ROUND(CAST(COUNT(DISTINCT order_id) AS DOUBLE) / NULLIF(clicks, 0), 6)"
+    dimensions: ["restaurant_city", "restaurant_cuisine", "restaurant_id"]
+    caveat: "Descriptive attribution only (24h window, last-click per D-016)."
+
+  attributed_gmv:
+    label: "Attributed GMV (24h Last-Click)"
+    type: "attributed"
+    unit: "INR"
+    grain: "order"
+    source_table: "int_attribution"
+    sql: "ROUND(SUM(order_delivered_gmv), 2)"
+    caveat: "NOT incremental GMV. Includes organic orders that would have happened without Boost."
+
+  attributed_roas:
+    label: "Attributed ROAS (Sales / 24h Last-Click)"
+    type: "attributed"
+    unit: "ratio (x)"
+    grain: "portfolio / city / restaurant"
+    source_table: "int_attribution + fct_ad_clicks"
+    sql: "ROUND(SUM(order_delivered_gmv) / NULLIF(SUM(cost_inr), 0), 4)"
+    caveat: "STRICTLY SEPARATE from causal incremental ROAS (D-010). Overstates causal return by 3.17x."
+
+  incremental_gmv:
+    label: "Incremental GMV (Causal CS-DiD ATT)"
+    type: "causal"
+    unit: "INR"
+    source_table: "analysis/03_incrementality/incrementality_summary.json"
+    value: 7629698.64
+    ci_95: [5453691.61, 9805705.67]
+    estimator: "Callaway-Sant'Anna ATT(g,t), never-treated controls"
+    caveat: "Causal estimate from staggered rollout DiD; 9 city clusters caveat (UQ-02)."
+
+  incremental_orders:
+    label: "Incremental Delivered Orders (Causal CS-DiD ATT)"
+    type: "causal"
+    unit: "orders"
+    source_table: "analysis/03_incrementality/incrementality_summary.json"
+    value: 13780.61
+    ci_95: [10611.70, 16949.53]
+    estimator: "Callaway-Sant'Anna ATT(g,t), never-treated controls"
+
+  incremental_roas:
+    label: "Incremental ROAS (Causal iROAS)"
+    type: "causal"
+    unit: "ratio (x)"
+    source_table: "analysis/03_incrementality/incrementality_summary.json"
+    value: 0.9814
+    ci_95: [0.7015, 1.2613]
+    ci_95_city_clustered: [0.7851, 1.1777]
+    caveat: "STRICTLY SEPARATE from attributed ROAS (3.11x). Near break-even (1.0x)."
+
+  cancellation_rate:
+    label: "Cancellation Rate"
+    type: "descriptive"
+    unit: "ratio"
+    grain: "order"
+    source_table: "fct_orders"
+    sql: "ROUND(CAST(COUNT(*) FILTER (WHERE status = 'cancelled') AS DOUBLE) / NULLIF(COUNT(*), 0), 6)"
+
+  payment_failure_rate:
+    label: "Payment Failure Rate"
+    type: "descriptive"
+    unit: "ratio"
+    grain: "order"
+    source_table: "fct_orders"
+    sql: "ROUND(CAST(COUNT(*) FILTER (WHERE status = 'payment_failed') AS DOUBLE) / NULLIF(COUNT(*), 0), 6)"
+
+approved_tables:
+  - dim_cities
+  - dim_restaurants
+  - dim_campaigns
+  - dim_calendar
+  - fct_orders
+  - fct_ad_clicks
+  - fct_ad_impressions
+  - fct_sessions
+  - int_dates
+  - int_orders
+  - int_clicks
+  - int_attribution
+  - mart_daily_metrics
+  - mart_incrementality
