@@ -122,7 +122,7 @@ def main() -> None:
             "• Only 9 cities (UQ-02): city-clustered and wild-cluster bootstrap SEs reported alongside restaurant-clustered SEs.\n"
             "• Self-selection within cities: unobserved time-varying shocks coinciding with adoption cannot be ruled out.\n"
             "• Pre-launch clicks (36 clicks, ₹337.97) and 397 post-dedup NULL customer_id orders transparently preserved.\n"
-            "• Attribution policy: 24h last-click (D-012/D-016). AI Analyst: read-only DuckDB + SQL allowlist (20/20 eval pass)."
+            "• Attribution policy: 24h last-click (D-012/D-016). AI Analyst: read-only DuckDB + SQL allowlist (20/20 core & 30/30 expanded eval pass)."
         )
         fig2.text(0.06, 0.44, recs_text, fontsize=8.8, va="top", linespacing=1.42, color="#1f2937")
 

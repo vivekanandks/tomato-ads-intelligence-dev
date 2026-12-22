@@ -138,6 +138,16 @@ rationale. This file is updated whenever a decision is made or reversed.
 **Date:** 23 Dec 2026
 **Status:** Adopted
 
+## Decision D-019: Self-Sufficient Docker Bootstrap, Single-Restaurant Dashboard Isolation, & Extended AI Analyst Coverage
+**Decision:**
+- **Self-sufficient Docker bootstrap (`scripts/bootstrap_db.py`, `Dockerfile`):** Because `.gitignore`/`.dockerignore` exclude raw CSVs and `.duckdb` binaries, `scripts/bootstrap_db.py` verifies or builds `tomato_ads.duckdb` from the official CloudFront archive (verifying SHA-256 `64647657...520e`, ZIP integrity, and all 7 CSVs, executing `scripts/run_pipeline.py` atomically, verifying all 14 analytical tables, and deleting temporary ZIP/CSVs). Invoked both at `docker build` (`BOOTSTRAP_AT_BUILD=true`, cached layer) and container `CMD` startup (skipping rebuild if already valid; failing non-zero with `[BOOTSTRAP ERROR]` on error). `GET /health` actively verifies database readability and all 14 required tables (`HTTP 200` vs `HTTP 503`).
+- **Single-restaurant dashboard isolation (`GET /api/restaurants`, `GET /api/dashboard/restaurant`):** Replaced the multi-restaurant listing in the restaurant-facing view with a directory-only selector (`GET /api/restaurants`, identifiers only) and parameterized single-restaurant metric queries (`WHERE restaurant_id = ?`) returning ad spend, impressions, clicks, orders, GMV, CTR, conversion rate, attributed ROAS, and 26-week trend for one restaurant only. Documented explicitly as demonstration-level filtering for login-free submission review, not authenticated multi-tenant production access control.
+- **Extended AI Analyst & dashboard rubric closure:** Added Q9 Boost pre/post-launch & Boost vs. Non-Boost AOV (`-10.47` / `-0.43` INR), CPC (`9.6591` INR), dimensional breakdowns (`city`, `cuisine`, `platform`, `payment_method`, `week`, `month`), time/segment filters, semantic grain refusals (e.g. `CTR by payment method`), inline SVG chart + table rendering in `GET /` (preserving the exact `POST /api/ask` contract), Ads-dashboard weekly trends, campaign budget utilization (`36.32%`), Attributed vs. Causal iROAS CI panel, Week-21 incident summary, `GET /executive-readout.pdf`, and `pytest.ini`.
+**Rationale:** Closes all deployment, restaurant-isolation, AI Analyst coverage, visual charting, and submission-readiness rubric items without altering M1–M4 calculations or adding external dependencies.
+**Source:** `scripts/bootstrap_db.py`, `Dockerfile`, `app/api/main.py`, `app/api/ai_analyst.py`, `pytest.ini`, `tests/test_phase1_bootstrap.py`–`tests/test_phase5_submission.py`.
+**Date:** 23 Dec 2026
+**Status:** Adopted
+
 ## Pending Decisions
 
 | # | Decision Needed | Impact | Status |

@@ -1,6 +1,6 @@
 # M6 — AI Analyst 20-Question Evaluation Report
 
-**Score:** **26 / 26 (100.0%)**
+**Score:** **30 / 30 (100.0%)**
 **Endpoint tested:** `POST /api/ask` (exact contract `{"answer", "value", "sql"}`)
 **Reproducible script:** `analysis/05_ai_analyst_eval/run_evaluation.py`
 
@@ -34,6 +34,10 @@
 | E24 | regression_issue_b | What is the causal incremental ROAS? | 0.9814 | 0.9814 | PASS | ok |
 | E25 | regression_issue_c | What caused the Kolkata Week-21 GMV decline? | 348880.2 | 348880.2 | PASS | ok |
 | E26 | regression_issue_a | Show city-level CTR | breakdown | None | PASS | ok |
+| E27 | q9_boost_aov | What was Boost restaurant AOV before versus after launch? | -10.47 | -10.47 | PASS | ok |
+| E28 | cpc | What is the overall cost per click of Boost? | 9.6591 | 9.6591 | PASS | ok |
+| E29 | breakdown | Show GMV by city | breakdown | None | PASS | ok |
+| E30 | time_filter | What was Kolkata GMV in Week 21? | 1495020.0 | 1495020.0 | PASS | ok |
 
 ## Documented Failure Case & Preventive Control
 

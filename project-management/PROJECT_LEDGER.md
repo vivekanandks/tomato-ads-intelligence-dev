@@ -2,9 +2,9 @@
 
 **Repository:** C:\Users\hp\Desktop\Vivekanand\Accio\tomato-ads-intelligence-dev
 **Last updated:** 23 December 2026
-**Git status:** Branch `feature/complete-platform-m2-m8` (baseline `486ff04`; AI Analyst Issues A/B/C hardened & validated in Docker; 186/186 pytest + 26/26 eval passing)
+**Git status:** Branch `feature/complete-platform-m2-m8` (self-sufficient Docker image + Phases 1–5 rubric gap closure validated; 223/223 pytest + 30/30 eval passing)
 **Remote:** https://github.com/vivekanandks/tomato-ads-intelligence-dev.git (private)
-**Last commit hash:** 0303714 (baseline 486ff04; master at 3604279)
+**Last commit hash:** 9992253 (baseline 486ff04; master at 3604279)
 
 ---
 
@@ -50,10 +50,10 @@ Submission deadline: 27 December 2026, 11:59 PM IST.
 - M3 (Causal Incrementality — CS-DiD): COMPLETE — Callaway–Sant'Anna ATT(`g, t`) on balanced `1,080 × 26 = 28,080` panel; ATT GMV = ₹1,499.25/rest-wk (95% CI `[₹1,071.66, ₹1,926.84]`), iROAS = **0.98x** vs attributed ROAS = **3.11x** (`3.17×` overstatement). Pre-trends & placebo pass. `PD-01` & `PD-05` resolved (`D-016`).
 - R Data-Quality Investigation: CLOSED — fixed city `setequal` validation (using `orders_std$city_standardized`), raw PK uniqueness (`FAIL`) + post-dedup reconciliation (`PASS`), and removed unsupported MCAR wording; script rerun and outputs regenerated.
 - M4 (Week-21 Root Cause): COMPLETE — LMDI decomposition + segment isolation identified Android `v7.4.0` × UPI regression in Kolkata (`606/940 = 64.47%` failure rate, `~₹348,880` direct loss, `86.7%` delivery-rate contribution); rainfall ruled out.
-- M5 (Dashboards + AI Analyst): COMPLETE — `semantic/metrics.yml`, `app/api/sql_guard.py`, `app/api/ai_analyst.py`, `app/api/main.py` (unified FastAPI dashboards + exact `POST /api/ask` contract).
-- M6 (AI Analyst Evaluation): COMPLETE — **26/26 (100%)** expanded evaluation suite passing (original 20/20 + 6 regression checks in `analysis/05_ai_analyst_eval/*`); Issues A/B/C fixed and edge-case hardened (`D-018`) and validated in local Docker container (`186/186` pytest passing, including 14 dedicated regression tests in `tests/test_ai_analyst_regressions.py`).
-- M7 (Deployment Config + Executive PDF): COMPLETE — `Dockerfile`, `Procfile`, `docs/DEPLOYMENT.md` (`PD-04` → `D-017`, Render), and 2-page PDF (`docs/Tomato_Ads_Executive_Readout.pdf`). Live cloud deploy requires user's Render account.
-- M8 (Final Verification): COMPLETE — ready for diff review, commit, push, and live Render deployment.
+- M5 (Dashboards + AI Analyst): COMPLETE — `semantic/metrics.yml`, `app/api/sql_guard.py`, `app/api/ai_analyst.py`, `app/api/main.py` (Ads dashboard with 26-week trends, 411-campaign budget utilization `36.32%`, Attributed vs Causal iROAS 95% CI visual, and Week-21 incident summary; single-restaurant isolated dashboard selector with zero peer metric leakage; inline SVG chart + table rendering for AI Analyst responses; exact `POST /api/ask` contract preserved).
+- M6 (AI Analyst Evaluation): COMPLETE — **30/30 (100%)** expanded evaluation suite passing (original 20/20 + 10 regression & coverage checks in `analysis/05_ai_analyst_eval/*`); Issues A/B/C (`D-018`) plus Q9 Boost AOV, CPC, dimensional breakdowns, and time/segment filters (`D-019`) verified across **`223/223` pytest tests**.
+- M7 (Deployment Config + Executive PDF): COMPLETE — self-bootstrapping `Dockerfile` + `scripts/bootstrap_db.py` (SHA-256 + ZIP/CSV verification, `run_pipeline.py` build, temp raw file removal, active 14-table `/health` verification), `Procfile`, `docs/DEPLOYMENT.md` (`D-017`/`D-019`), and 2-page PDF (`docs/Tomato_Ads_Executive_Readout.pdf`) served directly at `GET /executive-readout.pdf`.
+- M8 (Final Verification): COMPLETE locally — `pytest.ini` added, `README.md` finalized, obsolete M0 scratch scripts removed, standalone Docker container validated in both DB-present and DB-missing startup scenarios; ready for Render connection and incognito link verification.
 
 Overall project progress: ~95% (only external Render deploy + final commit/submission remain)
 
@@ -226,6 +226,7 @@ The metric_spec.md explicitly flags: which revenue (GMV), which attribution wind
 | 22 Dec | M1.2 Intermediate Models | Built 4 intermediate SQL models (int_dates, int_orders, int_clicks, int_attribution) with dependency-ordered pipeline; 103 pytest tests passing; documentation updated |
 | 22 Dec | M1.2 Verification + Sync | Verified M1.1/M1.2 locally; synchronised with GitHub (commit 068fc37 pushed to origin/master); reconciled project tracking files |
 | 23 Dec | AI Analyst Corrections (Issues A/B/C) | Fixed & hardened city-level CTR breakdown intent (including `city-level` / `across all cities`), causal iROAS SQL provenance consistency (restaurant- & city-clustered CIs), and Kolkata W21 root-cause SQL verification (hyphenated `Week-21`, WoW %, cross-payment comparison segments; `D-018`); 14 regression tests (`tests/test_ai_analyst_regressions.py`), 26/26 (100%) eval suite, 186/186 pytest passing, and rebuilt/validated Docker container |
+| 23 Dec | Final Rubric Gap Closure (Phases 1–5) | Implemented self-sufficient Docker DB bootstrap & 14-table `/health` verification (`scripts/bootstrap_db.py`, `Dockerfile`), single-restaurant isolated dashboard selector (`GET /api/restaurants`, `GET /api/dashboard/restaurant`), AI Analyst Q9 Boost AOV + CPC + dimensional breakdowns + time filters, Ads dashboard weekly trends/budget utilization/ROAS CIs/Week-21 panel + AI Analyst SVG chart & table rendering, `GET /executive-readout.pdf`, `pytest.ini`, comprehensive `README.md`/`DEPLOYMENT.md`, and scratch cleanup (`D-019`); verified 223/223 pytest + 30/30 eval + Docker DB-present & DB-missing startup scenarios |
 
 ---
 

@@ -43,7 +43,7 @@ metrics:
     grain: "order"
     source_table: "fct_orders"
     sql: "ROUND(SUM(delivered_gmv) / NULLIF(COUNT(*) FILTER (WHERE status = 'delivered'), 0), 2)"
-    dimensions: ["city_standardized", "restaurant_id", "project_week_number"]
+    dimensions: ["city_standardized", "restaurant_id", "cuisine", "project_week_number", "order_date", "platform", "payment_method", "ran_boost"]
 
   ad_spend:
     label: "Ad Spend"
@@ -90,7 +90,7 @@ metrics:
     grain: "click"
     source_table: "fct_ad_clicks"
     sql: "ROUND(SUM(cost_inr) / NULLIF(COUNT(*), 0), 4)"
-    dimensions: ["restaurant_city", "restaurant_id", "campaign_id"]
+    dimensions: ["restaurant_city", "restaurant_cuisine", "platform", "click_date", "project_week_number", "restaurant_id", "campaign_id"]
 
   conversion_rate:
     label: "Click-to-Order Conversion Rate (24h Last-Click)"

@@ -60,6 +60,11 @@ TEST_CASES = [
     {"id": "E24", "category": "regression_issue_b", "question": "What is the causal incremental ROAS?", "expected_value": 0.9814, "tol": 0.001, "expect_sql": True, "must_contain": "0.98x", "sql_forbid": "attributed_gmv"},
     {"id": "E25", "category": "regression_issue_c", "question": "What caused the Kolkata Week-21 GMV decline?", "expected_value": 348880.2, "tol": 1.0, "expect_sql": True, "must_contain": "64.47%", "sql_must_contain": "w20_baseline"},
     {"id": "E26", "category": "regression_issue_a", "question": "Show city-level CTR", "expect_breakdown": True, "expect_sql": True, "must_contain": "Pune"},
+    # Phase 3 coverage checks (27-30): Q9 Boost AOV, CPC, dimensional breakdown, time filter
+    {"id": "E27", "category": "q9_boost_aov", "question": "What was Boost restaurant AOV before versus after launch?", "expected_value": -10.47, "tol": 0.05, "expect_sql": True, "must_contain": "570.85"},
+    {"id": "E28", "category": "cpc", "question": "What is the overall cost per click of Boost?", "expected_value": 9.6591, "tol": 1e-3, "expect_sql": True},
+    {"id": "E29", "category": "breakdown", "question": "Show GMV by city", "expect_breakdown": True, "expect_sql": True, "must_contain": "Mumbai"},
+    {"id": "E30", "category": "time_filter", "question": "What was Kolkata GMV in Week 21?", "expected_value": 1495020.0, "tol": 1.0, "expect_sql": True},
 ]
 
 

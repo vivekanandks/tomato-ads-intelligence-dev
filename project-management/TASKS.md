@@ -110,9 +110,9 @@
 
 - [x] Create 20 test questions (straightforward, grouped, date-range, ambiguous, clarification, incrementality, refusal, null)
 - [x] Evaluate numerical correctness, SQL correctness, metric adherence, filter/grain, clarification, refusal, chart suitability
-- [x] Report transparent accuracy measure with defined scoring rules (26/26 = 100%, original 20/20 + 6 Issues A/B/C regression checks)
+- [x] Report transparent accuracy measure with defined scoring rules (30/30 = 100%, original 20/20 + 10 regression & Phase 3 coverage checks)
 - [x] Document one failure case (question, wrong answer, why failed, detection, correct answer, preventive control)
-- [x] Add dedicated AI Analyst regression tests (`tests/test_ai_analyst_regressions.py` — 14 test cases; 186/186 total pytest passing) and validate in local Docker container
+- [x] Add dedicated AI Analyst & platform regression tests (`tests/test_ai_analyst_regressions.py`, `tests/test_phase1_bootstrap.py`–`tests/test_phase5_submission.py` — 223/223 total pytest passing) and validate self-sufficient Docker image in both DB-present and DB-missing scenarios
 
 ## M7: Deployment + Executive PDF (26 Dec)
 
