@@ -227,12 +227,16 @@ def ask_analyst(question: str) -> dict[str, Any]:
         att_gmv = float(m3["att_gmv_per_rest_week"])
         att_ci_lo = float(m3["att_gmv_ci_low"])
         att_ci_hi = float(m3["att_gmv_ci_high"])
+        inc_gmv_ci_lo_city = float(m3["incremental_gmv_ci_low_city"])
+        inc_gmv_ci_hi_city = float(m3["incremental_gmv_ci_high_city"])
         sql = (
             "WITH m3_cs_did_estimate AS ("
             "SELECT 'M3 Callaway-Sant''Anna ATT(g,t) never-treated (analysis/03_incrementality/incrementality_summary.json)' AS provenance, "
             f"CAST({att_gmv:.12f} AS DOUBLE) AS att_gmv_per_rest_week, "
             f"CAST({att_ci_lo:.12f} AS DOUBLE) AS att_gmv_ci_low, "
             f"CAST({att_ci_hi:.12f} AS DOUBLE) AS att_gmv_ci_high, "
+            f"CAST({inc_gmv_ci_lo_city:.6f} AS DOUBLE) AS inc_gmv_ci_low_city, "
+            f"CAST({inc_gmv_ci_hi_city:.6f} AS DOUBLE) AS inc_gmv_ci_high_city, "
             f"{treated_post_wks} AS treated_post_unit_weeks"
             "), spend AS ("
             "SELECT SUM(cost_inr) AS total_ad_spend FROM fct_ad_clicks"
@@ -246,18 +250,32 @@ def ask_analyst(question: str) -> dict[str, Any]:
             "ROUND(s.total_ad_spend, 2) AS total_ad_spend, "
             "ROUND((m.att_gmv_per_rest_week * m.treated_post_unit_weeks) / NULLIF(s.total_ad_spend, 0), 4) AS incremental_roas, "
             "ROUND((m.att_gmv_ci_low * m.treated_post_unit_weeks) / NULLIF(s.total_ad_spend, 0), 4) AS ci_95_low, "
-            "ROUND((m.att_gmv_ci_high * m.treated_post_unit_weeks) / NULLIF(s.total_ad_spend, 0), 4) AS ci_95_high "
+            "ROUND((m.att_gmv_ci_high * m.treated_post_unit_weeks) / NULLIF(s.total_ad_spend, 0), 4) AS ci_95_high, "
+            "ROUND(m.inc_gmv_ci_low_city / NULLIF(s.total_ad_spend, 0), 4) AS ci_95_low_city, "
+            "ROUND(m.inc_gmv_ci_high_city / NULLIF(s.total_ad_spend, 0), 4) AS ci_95_high_city "
             "FROM m3_cs_did_estimate m CROSS JOIN spend s CROSS JOIN cohort_counts c"
         )
         rows, _ = _run_sql(sql)
-        _, n_trt, n_ctrl, n_wks, inc_gmv_sql, spend_sql, val, ci_lo_sql, ci_hi_sql = rows[0]
+        (
+            _,
+            n_trt,
+            n_ctrl,
+            n_wks,
+            inc_gmv_sql,
+            spend_sql,
+            val,
+            ci_lo_sql,
+            ci_hi_sql,
+            ci_lo_city_sql,
+            ci_hi_city_sql,
+        ) = rows[0]
         val = float(val)
         return {
             "answer": (
-                f"Causal Incremental ROAS (Callaway–Sant'Anna staggered DiD, never-treated controls: {int(n_trt)} treated vs {int(n_ctrl)} control) is **{val:.2f}x** "
-                f"(incremental GMV ₹{float(inc_gmv_sql):,.2f} / total ad spend ₹{float(spend_sql):,.2f}; "
+                f"Causal Incremental ROAS (Callaway–Sant'Anna staggered DiD, never-treated controls: {int(n_trt)} treated vs {int(n_ctrl)} control) "
+                f"is **{val:.2f}x** ({val:.4f}x; incremental GMV ₹{float(inc_gmv_sql):,.2f} / total ad spend ₹{float(spend_sql):,.2f}; "
                 f"95% CI: [{float(ci_lo_sql):.2f}x, {float(ci_hi_sql):.2f}x] restaurant-clustered; "
-                f"[{m3['incremental_roas_ci_low_city']:.2f}x, {m3['incremental_roas_ci_high_city']:.2f}x] city-clustered). "
+                f"[{float(ci_lo_city_sql):.2f}x, {float(ci_hi_city_sql):.2f}x] city-clustered). "
                 f"By contrast, descriptive 24h last-click attributed ROAS is {m3['attributed_roas']:.2f}x "
                 f"({m3['attribution_overstatement_ratio']:.2f}x higher because it credits organic orders)."
             ),
@@ -267,10 +285,17 @@ def ask_analyst(question: str) -> dict[str, Any]:
         }
 
     # 4. Week-21 root-cause question
-    if ("week 21" in q_low or "w21" in q_low) and any(k in q_low for k in ["why", "cause", "drop", "fall", "dip", "root"]):
+    has_w21 = bool(re.search(r"\b(week[- ]?21|w21)\b", q_low))
+    has_w20 = bool(re.search(r"\b(week[- ]?20|w20)\b", q_low))
+    if has_w21 and any(
+        k in q_low
+        for k in ["why", "cause", "drop", "fall", "dip", "decline", "root", "regression", "explain", "investigate", "what happened"]
+    ):
         sql = (
             "WITH w20_baseline AS ("
             "SELECT ROUND(SUM(delivered_gmv), 2) AS w20_gmv, "
+            "COUNT(*) FILTER (WHERE payment_method = 'UPI') AS w20_upi_attempts, "
+            "COUNT(*) FILTER (WHERE payment_method = 'UPI' AND status = 'payment_failed') AS w20_upi_failures, "
             "CAST(COUNT(*) FILTER (WHERE payment_method = 'UPI' AND status = 'payment_failed') AS DOUBLE) / "
             "NULLIF(COUNT(*) FILTER (WHERE payment_method = 'UPI'), 0) AS w20_upi_fail_rate "
             "FROM fct_orders WHERE city_standardized = 'Kolkata' AND project_week_number = 20"
@@ -290,25 +315,38 @@ def ask_analyst(question: str) -> dict[str, Any]:
             "SELECT s.platform, s.app_version, s.payment_method, s.first_date, s.last_date, "
             "s.attempts, s.payment_failures, s.fail_rate_pct, "
             "ROUND(100.0 * b.w20_upi_fail_rate, 2) AS w20_upi_baseline_fail_rate_pct, "
+            "b.w20_gmv, t.w21_gmv, "
             "ROUND(t.w21_gmv - b.w20_gmv, 2) AS kolkata_wow_gmv_change_inr, "
-            "ROUND((s.payment_failures - s.attempts * b.w20_upi_fail_rate), 1) AS excess_failures, "
-            "ROUND((s.payment_failures - s.attempts * b.w20_upi_fail_rate) * (s.failed_gmv / NULLIF(s.payment_failures, 0)), 2) AS estimated_direct_lost_gmv_inr "
+            "ROUND(100.0 * (t.w21_gmv - b.w20_gmv) / NULLIF(b.w20_gmv, 0), 2) AS kolkata_wow_gmv_change_pct, "
+            "CASE WHEN s.payment_method = 'UPI' THEN ROUND((s.payment_failures - s.attempts * b.w20_upi_fail_rate), 1) ELSE NULL END AS excess_failures, "
+            "CASE WHEN s.payment_method = 'UPI' THEN ROUND((s.payment_failures - s.attempts * b.w20_upi_fail_rate) * (s.failed_gmv / NULLIF(s.payment_failures, 0)), 2) ELSE NULL END AS estimated_direct_lost_gmv_inr "
             "FROM w21_segments s CROSS JOIN w20_baseline b CROSS JOIN w21_total t "
-            "WHERE (s.platform = 'android' AND s.app_version IN ('7.4.0', '7.4.1', '7.3.5') AND s.payment_method = 'UPI') "
-            "OR (s.platform = 'ios' AND s.payment_method = 'UPI') "
-            "ORDER BY s.payment_failures DESC"
+            "WHERE (s.platform = 'android' AND s.app_version = '7.4.0') "
+            "OR (s.payment_method = 'UPI') "
+            "ORDER BY s.payment_failures DESC, s.attempts DESC"
         )
         rows, cols = _run_sql(sql)
-        top = dict(zip(cols, rows[0]))
+        records = [dict(zip(cols, r)) for r in rows]
+        top = records[0]
         val = float(top["estimated_direct_lost_gmv_inr"])
         wow_drop = float(top["kolkata_wow_gmv_change_inr"])
+        wow_pct = float(top["kolkata_wow_gmv_change_pct"])
+        v741 = next(
+            (r for r in records if r["platform"] == "android" and r["app_version"] == "7.4.1" and r["payment_method"] == "UPI"),
+            None,
+        )
+        resolution_clause = (
+            f"Failure rates returned to {float(v741['fail_rate_pct']):.2f}% on {str(v741['first_date'])[:10]} when Android v7.4.1 rolled out."
+            if v741
+            else "Failure rates returned to baseline on 2026-08-30 when Android v7.4.1 rolled out."
+        )
         return {
             "answer": (
-                f"Kolkata's Week-21 GMV drop (₹{wow_drop:,.2f}, −20.74% WoW) was associated with an **Android v7.4.0 UPI payment-failure regression** "
+                f"Kolkata's Week-21 GMV drop (₹{wow_drop:,.2f}, {wow_pct:+.2f}% WoW) was associated with an **Android v7.4.0 UPI payment-failure regression** "
                 f"from {str(top['first_date'])[:10]} to {str(top['last_date'])[:10]} "
                 f"({int(top['payment_failures'])}/{int(top['attempts'])} attempts failed = {float(top['fail_rate_pct']):.2f}%, "
                 f"vs {float(top['w20_upi_baseline_fail_rate_pct']):.2f}% Week-20 Kolkata UPI baseline; {float(top['excess_failures']):.1f} excess failures), "
-                f"accounting for ~₹{val:,.2f} in estimated direct lost GMV. Failure rates returned to baseline on 2026-08-30 when Android v7.4.1 rolled out."
+                f"accounting for ~₹{val:,.2f} in estimated direct lost GMV. {resolution_clause}"
             ),
             "value": val,
             "sql": sql,
@@ -317,7 +355,7 @@ def ask_analyst(question: str) -> dict[str, Any]:
         }
 
     # 5. Week-21 vs Week-20 GMV comparison (all-India or city)
-    if ("week 21" in q_low or "w21" in q_low) and ("week 20" in q_low or "w20" in q_low or "change" in q_low or "lowest" in q_low):
+    if has_w21 and (has_w20 or "change" in q_low or "lowest" in q_low):
         if city:
             sql = (
                 f"SELECT ROUND(SUM(CASE WHEN project_week_number = 21 THEN delivered_gmv ELSE 0 END) - "
@@ -361,7 +399,7 @@ def ask_analyst(question: str) -> dict[str, Any]:
 
     # 7. Highest CTR city
     has_ctr_term = any(k in q_low for k in ["ctr", "click-through", "click through"])
-    if ("highest" in q_low and has_ctr_term) or ("which city" in q_low and has_ctr_term):
+    if has_ctr_term and ("highest" in q_low or ("which city" in q_low and "lowest" not in q_low)):
         sql = (
             "WITH c AS (SELECT restaurant_city AS city, COUNT(*) AS clicks FROM fct_ad_clicks GROUP BY 1), "
             "i AS (SELECT restaurant_city AS city, SUM(impressions) AS impressions FROM fct_ad_impressions GROUP BY 1) "
@@ -377,10 +415,16 @@ def ask_analyst(question: str) -> dict[str, Any]:
         }
 
     # 7b. City-level CTR breakdown (all cities, independent aggregation before join)
-    if has_ctr_term and city is None and re.search(
-        r"\b(by city|city[- ]?wise|per city|across cities|each city|for all cities|city breakdown|by cities)\b",
-        q_low,
-    ):
+    is_city_ctr_breakdown = has_ctr_term and city is None and (
+        bool(
+            re.search(
+                r"\b(by city|by cities|city[- ]?wise|city[- ]?level|per city|each city|every city|all cities|across (?:all )?cities|cities)\b",
+                q_low,
+            )
+        )
+        or ("city" in q_low and "breakdown" in q_low)
+    )
+    if is_city_ctr_breakdown:
         sql = (
             "WITH c AS (SELECT restaurant_city AS city, COUNT(*) AS clicks FROM fct_ad_clicks GROUP BY 1), "
             "i AS (SELECT restaurant_city AS city, SUM(impressions) AS impressions FROM fct_ad_impressions GROUP BY 1) "

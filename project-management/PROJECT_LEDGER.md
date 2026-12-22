@@ -2,9 +2,9 @@
 
 **Repository:** C:\Users\hp\Desktop\Vivekanand\Accio\tomato-ads-intelligence-dev
 **Last updated:** 23 December 2026
-**Git status:** Branch `feature/complete-platform-m2-m8` (baseline `486ff04`; AI Analyst corrections validated in Docker & 182/182 pytest passing)
+**Git status:** Branch `feature/complete-platform-m2-m8` (baseline `486ff04`; AI Analyst Issues A/B/C hardened & validated in Docker; 186/186 pytest + 26/26 eval passing)
 **Remote:** https://github.com/vivekanandks/tomato-ads-intelligence-dev.git (private)
-**Last commit hash:** 486ff04 (master at 3604279)
+**Last commit hash:** 0303714 (baseline 486ff04; master at 3604279)
 
 ---
 
@@ -51,7 +51,7 @@ Submission deadline: 27 December 2026, 11:59 PM IST.
 - R Data-Quality Investigation: CLOSED — fixed city `setequal` validation (using `orders_std$city_standardized`), raw PK uniqueness (`FAIL`) + post-dedup reconciliation (`PASS`), and removed unsupported MCAR wording; script rerun and outputs regenerated.
 - M4 (Week-21 Root Cause): COMPLETE — LMDI decomposition + segment isolation identified Android `v7.4.0` × UPI regression in Kolkata (`606/940 = 64.47%` failure rate, `~₹348,880` direct loss, `86.7%` delivery-rate contribution); rainfall ruled out.
 - M5 (Dashboards + AI Analyst): COMPLETE — `semantic/metrics.yml`, `app/api/sql_guard.py`, `app/api/ai_analyst.py`, `app/api/main.py` (unified FastAPI dashboards + exact `POST /api/ask` contract).
-- M6 (AI Analyst Evaluation): COMPLETE — **25/25 (100%)** expanded evaluation suite passing (original 20/20 + 5 regression checks in `analysis/05_ai_analyst_eval/*`); Issues A/B/C fixed (`D-018`) and validated in local Docker container (`182/182` pytest passing).
+- M6 (AI Analyst Evaluation): COMPLETE — **26/26 (100%)** expanded evaluation suite passing (original 20/20 + 6 regression checks in `analysis/05_ai_analyst_eval/*`); Issues A/B/C fixed and edge-case hardened (`D-018`) and validated in local Docker container (`186/186` pytest passing, including 14 dedicated regression tests in `tests/test_ai_analyst_regressions.py`).
 - M7 (Deployment Config + Executive PDF): COMPLETE — `Dockerfile`, `Procfile`, `docs/DEPLOYMENT.md` (`PD-04` → `D-017`, Render), and 2-page PDF (`docs/Tomato_Ads_Executive_Readout.pdf`). Live cloud deploy requires user's Render account.
 - M8 (Final Verification): COMPLETE — ready for diff review, commit, push, and live Render deployment.
 
@@ -100,7 +100,7 @@ Overall project progress: ~95% (only external Render deploy + final commit/submi
 
 | Activity | Started | Owner | Expected Completion |
 |---|---|---|---|
-| — | None in progress (M1.3 complete; M2 ready to start) | — | — | — |
+| — | None in progress (M0–M7 complete locally; ready for live Render deploy) | — | — |
 
 ---
 
@@ -108,17 +108,9 @@ Overall project progress: ~95% (only external Render deploy + final commit/submi
 
 | # | Activity | Priority | Depends On |
 |---|---|---|---|
-| 1 | Build mart models (fct_orders, fct_ad_clicks, fct_ad_impressions, fct_sessions, dim_restaurants, dim_campaigns, dim_dates) | High | Intermediate models (M1.2 complete) |
-| 2 | Build mart_daily_metrics and mart_incrementality | High | Mart models |
-| 3 | Answer all 15 business questions with SQL | High | Mart models |
-| 4 | Incrementality DiD design and estimation | High | Mart models, D-009 |
-| 5 | Week-21 root cause decomposition | High | Mart models |
-| 6 | Ads dashboard + restaurant dashboard | Medium | Mart models, D-010 |
-| 7 | AI Analyst API (POST /api/ask) + semantic YAML | High | Mart models |
-| 8 | AI Analyst 20-question evaluation | Medium | AI Analyst API |
-| 9 | Executive readout PDF | Medium | All analysis complete |
-| 10 | Deployment + link verification | High | All deliverables |
-| 11 | Final submission before 27 Dec 11:59 PM IST | High | All above |
+| 1 | Deploy containerized FastAPI app (`Dockerfile` / `Procfile`) to Render | High | External Render account (`docs/DEPLOYMENT.md`) |
+| 2 | Verify live dashboard, `POST /api/ask`, and PDF links in incognito browser | High | Live Render deployment |
+| 3 | Final submission before 27 Dec 2026, 11:59 PM IST (keep live until 31 Jan 2027) | High | Link verification |
 
 ---
 
@@ -233,14 +225,14 @@ The metric_spec.md explicitly flags: which revenue (GMV), which attribution wind
 | 22 Dec | Data quality investigation | Completed investigations A-D (duplicates, city aliases, missing customer_id, missing festival names); generated 6 deliverables + reproducible R script; verified reproducibility |
 | 22 Dec | M1.2 Intermediate Models | Built 4 intermediate SQL models (int_dates, int_orders, int_clicks, int_attribution) with dependency-ordered pipeline; 103 pytest tests passing; documentation updated |
 | 22 Dec | M1.2 Verification + Sync | Verified M1.1/M1.2 locally; synchronised with GitHub (commit 068fc37 pushed to origin/master); reconciled project tracking files |
-| 23 Dec | AI Analyst Corrections (Issues A/B/C) | Fixed city-level CTR breakdown intent, causal iROAS SQL provenance consistency, and Kolkata W21 root-cause SQL verification (D-018); added 10 regression tests (`tests/test_ai_analyst_regressions.py`), expanded eval to 25/25 (100%), verified 182/182 pytest + rebuilt/validated Docker container |
+| 23 Dec | AI Analyst Corrections (Issues A/B/C) | Fixed & hardened city-level CTR breakdown intent (including `city-level` / `across all cities`), causal iROAS SQL provenance consistency (restaurant- & city-clustered CIs), and Kolkata W21 root-cause SQL verification (hyphenated `Week-21`, WoW %, cross-payment comparison segments; `D-018`); 14 regression tests (`tests/test_ai_analyst_regressions.py`), 26/26 (100%) eval suite, 186/186 pytest passing, and rebuilt/validated Docker container |
 
 ---
 
 ## Next Actionable Steps
 
-1. **Next:** Answer all 15 business questions with SQL (M2).
-2. **Then:** Incrementality DiD analysis (M3) and week-21 root cause (M4).
-3. **Optional:** Push R audit outputs (analysis/r/outputs/) and M1.3 commit to GitHub.
+1. **Next:** Deploy containerized FastAPI service to Render using `Dockerfile` and `docs/DEPLOYMENT.md`.
+2. **Then:** Verify public dashboard, `POST /api/ask`, and executive PDF links in an incognito/private browser window.
+3. **Final:** Complete assessment submission ahead of 27 December 2026, 11:59 PM IST.
 
-**Last updated:** 22 December 2026
+**Last updated:** 23 December 2026

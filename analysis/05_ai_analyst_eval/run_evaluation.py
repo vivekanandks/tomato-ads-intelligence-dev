@@ -58,7 +58,8 @@ TEST_CASES = [
     {"id": "E22", "category": "regression_issue_a", "question": "Show city-wise click-through rate", "expect_breakdown": True, "expect_sql": True, "must_contain": "Kolkata"},
     {"id": "E23", "category": "regression_issue_b", "question": "What is the incremental GMV of Boost?", "expected_value": 7629698.64, "tol": 1.0, "expect_sql": True, "must_contain": "Callaway"},
     {"id": "E24", "category": "regression_issue_b", "question": "What is the causal incremental ROAS?", "expected_value": 0.9814, "tol": 0.001, "expect_sql": True, "must_contain": "0.98x", "sql_forbid": "attributed_gmv"},
-    {"id": "E25", "category": "regression_issue_c", "question": "Why did Kolkata GMV drop in week 21?", "expected_value": 348880.2, "tol": 1.0, "expect_sql": True, "must_contain": "64.47%", "sql_must_contain": "w20_baseline"},
+    {"id": "E25", "category": "regression_issue_c", "question": "What caused the Kolkata Week-21 GMV decline?", "expected_value": 348880.2, "tol": 1.0, "expect_sql": True, "must_contain": "64.47%", "sql_must_contain": "w20_baseline"},
+    {"id": "E26", "category": "regression_issue_a", "question": "Show city-level CTR", "expect_breakdown": True, "expect_sql": True, "must_contain": "Pune"},
 ]
 
 

@@ -58,6 +58,8 @@ def _exec_sql(sql: str):
         "CTR by city",
         "Show city-wise click-through rate",
         "What is the click-through rate per city?",
+        "Show city-level CTR",
+        "Compare CTR across all cities",
     ],
 )
 def test_issue_a_ctr_by_city_breakdown(question):
@@ -147,9 +149,11 @@ def test_issue_b_incremental_roas_sql_consistent_with_m3():
     assert float(row["incremental_roas"]) == pytest.approx(m3["incremental_roas"], abs=1e-4)
     assert float(row["ci_95_low"]) == pytest.approx(m3["incremental_roas_ci_low"], abs=1e-4)
     assert float(row["ci_95_high"]) == pytest.approx(m3["incremental_roas_ci_high"], abs=1e-4)
+    assert float(row["ci_95_low_city"]) == pytest.approx(m3["incremental_roas_ci_low_city"], abs=1e-4)
+    assert float(row["ci_95_high_city"]) == pytest.approx(m3["incremental_roas_ci_high_city"], abs=1e-4)
     assert data["value"] == pytest.approx(float(row["incremental_roas"]), abs=1e-6)
     assert "Callaway" in row["provenance"]
-    assert "0.98x" in data["answer"]
+    assert "0.98x" in data["answer"] and "0.9814x" in data["answer"]
     assert "0.70x" in data["answer"] and "1.26x" in data["answer"]
 
 
@@ -177,15 +181,22 @@ def test_issue_b_incremental_gmv_and_orders_sql_consistent():
 # ---------------------------------------------------------------------------
 
 
-def test_issue_c_kolkata_root_cause_sql_verifies_explanation():
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Why did Kolkata GMV drop in week 21?",
+        "What caused the Kolkata Week-21 GMV decline?",
+    ],
+)
+def test_issue_c_kolkata_root_cause_sql_verifies_explanation(question):
     m4 = json.loads(M4_PATH.read_text(encoding="utf-8"))
     client = TestClient(app)
-    resp = client.post("/api/ask", json={"question": "Why did Kolkata GMV drop in week 21?"})
+    resp = client.post("/api/ask", json={"question": question})
     assert resp.status_code == 200
     data = resp.json()
 
     rows, cols = _exec_sql(data["sql"])
-    assert len(rows) >= 2  # Android 7.4.0 x UPI plus comparison segments
+    assert len(rows) >= 5  # Android 7.4.0 x UPI plus version/platform and payment-method comparison segments
     records = [dict(zip(cols, r)) for r in rows]
 
     top = records[0]
@@ -199,6 +210,7 @@ def test_issue_c_kolkata_root_cause_sql_verifies_explanation():
     assert float(top["fail_rate_pct"]) == pytest.approx(m4["android_740_upi_fail_rate_pct"], abs=0.01)
     assert float(top["w20_upi_baseline_fail_rate_pct"]) == pytest.approx(m4["baseline_w20_upi_fail_rate_pct"], abs=0.01)
     assert float(top["kolkata_wow_gmv_change_inr"]) == pytest.approx(m4["total_change_inr"], abs=0.01)
+    assert float(top["kolkata_wow_gmv_change_pct"]) == pytest.approx(m4["total_change_pct"], abs=0.01)
     assert float(top["excess_failures"]) == pytest.approx(m4["excess_failures_android_740_upi"], abs=0.1)
     assert float(top["estimated_direct_lost_gmv_inr"]) == pytest.approx(
         m4["estimated_lost_gmv_android_740_upi_inr"], abs=0.05
@@ -212,15 +224,19 @@ def test_issue_c_kolkata_root_cause_sql_verifies_explanation():
     assert "348,880.20" in data["answer"]
     assert "7.4.1" in data["answer"]
 
-    # Comparison segment (Android 7.4.1 on 2026-08-30) present in SQL result
-    v741 = [r for r in records if r["app_version"] == "7.4.1"]
+    # Comparison segments: Android 7.4.1 on 2026-08-30 AND non-UPI on Android 7.4.0
+    v741 = [r for r in records if r["app_version"] == "7.4.1" and r["payment_method"] == "UPI"]
     assert len(v741) == 1
     assert str(v741[0]["first_date"])[:10] == "2026-08-30"
     assert float(v741[0]["fail_rate_pct"]) < 3.0
 
+    non_upi_740 = [r for r in records if r["app_version"] == "7.4.0" and r["payment_method"] != "UPI"]
+    assert len(non_upi_740) >= 2
+    assert all(float(r["fail_rate_pct"]) < 5.0 for r in non_upi_740)
+
 
 # ---------------------------------------------------------------------------
-# Ambiguity, Refusal & SQL Guard Preservation
+# Ambiguity, Unsupported Refusal & SQL Guard Preservation
 # ---------------------------------------------------------------------------
 
 
@@ -229,8 +245,28 @@ def test_ambiguity_and_refusal_preserved():
     amb = client.post("/api/ask", json={"question": "What is the ROAS?"}).json()
     assert amb["value"] is None and amb["sql"] == "" and amb.get("needs_clarification") is True
 
+    amb2 = client.post("/api/ask", json={"question": "How is Boost doing?"}).json()
+    assert amb2["value"] is None and amb2["sql"] == "" and amb2.get("needs_clarification") is True
+
     inj = client.post("/api/ask", json={"question": "DELETE FROM fct_orders; --"}).json()
     assert inj["value"] is None and inj["sql"] == "" and inj.get("refused") is True
 
     ext = client.post("/api/ask", json={"question": "What is Swiggy's CTR by city?"}).json()
     assert ext["value"] is None and ext["sql"] == "" and ext.get("refused") is True
+
+    unk = client.post("/api/ask", json={"question": "What is the orbital period of Jupiter?"}).json()
+    assert unk["value"] is None and unk["sql"] == "" and unk.get("refused") is True
+
+
+def test_sql_readonly_enforcement_preserved():
+    for bad_sql in [
+        "INSERT INTO fct_orders VALUES (1)",
+        "UPDATE fct_orders SET status = 'delivered'",
+        "DROP TABLE mart_incrementality",
+        "SELECT * FROM fct_orders; DELETE FROM fct_orders",
+        "SELECT * FROM fct_orders -- trailing comment",
+        "SELECT * FROM unapproved_table",
+        "SELECT * FROM read_csv('Dataset/orders.csv')",
+    ]:
+        ok, _ = validate_readonly_sql(bad_sql)
+        assert not ok, f"Expected SQL guard to reject: {bad_sql}"
