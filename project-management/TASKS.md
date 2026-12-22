@@ -25,8 +25,8 @@
 - [x] Create project-management/BLOCKERS.md
 
 ### Remaining
-- [ ] Initialize git repository
-- [ ] Make first commit with all documentation
+- [x] Initialize git repository
+- [x] Make first commit with all documentation
 
 ## M1: Data Models & Tests (22 Dec)
 

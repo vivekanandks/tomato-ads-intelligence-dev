@@ -2,9 +2,9 @@
 
 **Repository:** C:\Users\hp\Desktop\Vivekanand\Accio\tomato-ads-intelligence-dev
 **Last updated:** 22 December 2026
-**Git status:** Cloned from GitHub, up to date with origin/master (6 commits)
+**Git status:** Cloned from GitHub, up to date with origin/master (8 commits)
 **Remote:** https://github.com/vivekanandks/tomato-ads-intelligence-dev.git (private)
-**Last commit hash:** 068fc37
+**Last commit hash:** a19079d
 
 ---
 
@@ -40,8 +40,13 @@ Submission deadline: 27 December 2026, 11:59 PM IST.
   aliases, missing customer_id, missing festival names investigated;
   5 CSV outputs + Data_Quality_Investigation_Report.md + reproducible R script
   saved to analysis/r/ (not yet pushed to GitHub).
-- Next: Build staging models (city normalization using city_std, order
-  deduplication rule, timestamp parsing) — see Investigation A recommendation.
+- M1.1 Staging Pipeline: COMPLETE — 7 staging models built, deduplication,
+  city normalization, timestamp parsing, dependency-ordered pipeline runner.
+- M1.2 Intermediate Models: COMPLETE — 4 intermediate models (int_dates,
+  int_orders, int_clicks, int_attribution), 103 pytest tests passing,
+  documentation updated (D-012, D-013, D-014; PD-05 pending).
+- Next: Build mart models (fct_orders, fct_ad_clicks, fct_ad_impressions,
+  fct_sessions, dim_restaurants, dim_campaigns, dim_dates) — M1.3.
 
 Overall project progress: ~35%
 
