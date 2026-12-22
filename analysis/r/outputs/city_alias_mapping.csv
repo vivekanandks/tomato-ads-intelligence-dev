@@ -1,0 +1,14 @@
+original_city,standardized_city,n_records,source_dataset,reason,mapping_confidence
+Ahmedabad,Ahmedabad,93131,orders.csv,already canonical (9 canonical cities used by all datasets),High
+Bangalore,Bengaluru,86,orders.csv,alias of Bengaluru (official city rename / spelling variant),High
+Bengaluru,Bengaluru,91098,orders.csv,already canonical (9 canonical cities used by all datasets),High
+Chennai,Chennai,94406,orders.csv,already canonical (9 canonical cities used by all datasets),High
+Delhi,Delhi,87941,orders.csv,already canonical (9 canonical cities used by all datasets),High
+New Delhi,Delhi,102,orders.csv,alias of Delhi (official city rename / spelling variant),High
+Hyderabad,Hyderabad,89554,orders.csv,already canonical (9 canonical cities used by all datasets),High
+Jaipur,Jaipur,97046,orders.csv,already canonical (9 canonical cities used by all datasets),High
+Calcutta,Kolkata,100,orders.csv,alias of Kolkata (official city rename / spelling variant),High
+Kolkata,Kolkata,87526,orders.csv,already canonical (9 canonical cities used by all datasets),High
+Bombay,Mumbai,81,orders.csv,alias of Mumbai (official city rename / spelling variant),High
+Mumbai,Mumbai,84179,orders.csv,already canonical (9 canonical cities used by all datasets),High
+Pune,Pune,87885,orders.csv,already canonical (9 canonical cities used by all datasets),High

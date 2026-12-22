@@ -36,9 +36,14 @@ Submission deadline: 27 December 2026, 11:59 PM IST.
 - R missing-data audit: COMPLETE — 01_missing_data_audit.R run, 6 CSV summaries
   + 21 PNG visualisations generated, consolidated report saved to
   analysis/r/outputs/Missing_Data_Audit_Report.md (not yet pushed to GitHub).
-- Next: data modeling (M1), 15 business questions (M2).
+- Data quality investigation (A–D): COMPLETE — duplicate order IDs, city
+  aliases, missing customer_id, missing festival names investigated;
+  5 CSV outputs + Data_Quality_Investigation_Report.md + reproducible R script
+  saved to analysis/r/ (not yet pushed to GitHub).
+- Next: Build staging models (city normalization using city_std, order
+  deduplication rule, timestamp parsing) — see Investigation A recommendation.
 
-Overall project progress: ~10%
+Overall project progress: ~15%
 
 ---
 
@@ -55,6 +60,7 @@ Overall project progress: ~10%
 | 21 Dec | City alias detection: 13 variants in orders vs 9 canonical | Verified | audit2.ps1 output |
 | 21 Dec | Campaign start dates by city mapped | Verified | Staggered rollout confirmed (Group 1: late Jun; Group 2: late Aug) |
 | 21 Dec | AGENTS.md created | Verified | AGENTS.md |
+| 22 Dec | Data Quality Investigation (A–D) completed — duplicate order IDs, city aliases, missing customer_id, missing festival names + validation; 5 CSV outputs + report + reproducible R script | Verified | analysis/r/data_quality_investigation.R, analysis/r/outputs/* |
 | 21 Dec | README.md created | Verified | README.md |
 | 21 Dec | docs/PROJECT_BRIEF.md created | Verified | docs/PROJECT_BRIEF.md |
 | 21 Dec | docs/ARCHITECTURE.md created | Verified | docs/ARCHITECTURE.md |
@@ -66,6 +72,8 @@ Overall project progress: ~10%
 | 21 Dec | project-management/MILESTONE_TRACKER.md created | Verified | project-management/MILESTONE_TRACKER.md |
 | 21 Dec | project-management/TASKS.md created | Verified | project-management/TASKS.md |
 | 21 Dec | project-management/BLOCKERS.md created | Verified | project-management/BLOCKERS.md |
+| 22 Dec | Data quality investigation — duplicates, city aliases, missing customer_id, missing festival names | Verified | analysis/r/data_quality_investigation.R + 6 deliverables in analysis/r/outputs/ |
+| 22 Dec | R located at C:\Program Files\R\R-4.6.2\bin (not on default PATH); tidyverse/ggplot2 available | Verified | Rscript runs successfully |
 
 ---
 
@@ -205,6 +213,7 @@ The metric_spec.md explicitly flags: which revenue (GMV), which attribution wind
 | 21 Dec | Initial | Read handoff, inspected dataset, completed data audit, created all documentation (AGENTS.md, README.md, docs/*, project-management/*) |
 | 21 Dec | Git init + push | Initialized local git repo, made commits, pushed to private GitHub repo at https://github.com/vivekanandks/tomato-ads-intelligence-dev.git |
 | 22 Dec | Re-clone + ledger update | Removed old local .git, re-cloned from GitHub, updated PROJECT_LEDGER.md with current status |
+| 22 Dec | Data quality investigation | Completed investigations A-D (duplicates, city aliases, missing customer_id, missing festival names); generated 6 deliverables + reproducible R script; verified reproducibility |
 
 ---
 
