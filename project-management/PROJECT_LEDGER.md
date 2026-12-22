@@ -2,9 +2,9 @@
 
 **Repository:** C:\Users\hp\Desktop\Vivekanand\Accio\tomato-ads-intelligence-dev
 **Last updated:** 22 December 2026
-**Git status:** Cloned from GitHub, 3 commits, up to date with origin/master
+**Git status:** Cloned from GitHub, up to date with origin/master (6 commits)
 **Remote:** https://github.com/vivekanandks/tomato-ads-intelligence-dev.git (private)
-**Last commit hash:** 256bafb
+**Last commit hash:** 068fc37
 
 ---
 
@@ -219,15 +219,17 @@ The metric_spec.md explicitly flags: which revenue (GMV), which attribution wind
 | 22 Dec | Re-clone + ledger update | Removed old local .git, re-cloned from GitHub, updated PROJECT_LEDGER.md with current status |
 | 22 Dec | Data quality investigation | Completed investigations A-D (duplicates, city aliases, missing customer_id, missing festival names); generated 6 deliverables + reproducible R script; verified reproducibility |
 | 22 Dec | M1.2 Intermediate Models | Built 4 intermediate SQL models (int_dates, int_orders, int_clicks, int_attribution) with dependency-ordered pipeline; 103 pytest tests passing; documentation updated |
+| 22 Dec | M1.2 Verification + Sync | Verified M1.1/M1.2 locally; synchronised with GitHub (commit 068fc37 pushed to origin/master); reconciled project tracking files |
 
 ---
 
 ## Next Actionable Steps
 
-1. **Next:** Build staging data models (city normalization, order deduplication, timestamp parsing).
-2. **Then:** Add data tests (uniqueness, not-null, relationship tests).
-3. **Then:** Answer all 15 business questions with SQL.
-4. **Then:** Incrementality DiD analysis and week-21 root cause.
+1. **Next:** Build mart models (fct_orders, fct_ad_clicks, fct_ad_impressions,
+   fct_sessions, dim_restaurants, dim_campaigns, dim_dates) — M1.3.
+2. **Then:** Build mart_daily_metrics and mart_incrementality.
+3. **Then:** Answer all 15 business questions with SQL (M2).
+4. **Then:** Incrementality DiD analysis and week-21 root cause (M3, M4).
 5. **Optional:** Push R audit outputs (analysis/r/outputs/) to GitHub.
 
 **Last updated:** 22 December 2026
