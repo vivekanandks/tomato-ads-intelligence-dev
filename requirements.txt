@@ -1,0 +1,8 @@
+# Tomato Ads Intelligence — Python dependencies
+# Install with: pip install -r requirements.txt
+
+duckdb>=1.0.0
+pandas>=2.0.0
+polars>=1.0.0
+pytest>=8.0.0
+pyyaml>=6.0

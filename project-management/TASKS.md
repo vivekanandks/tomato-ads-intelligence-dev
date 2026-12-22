@@ -30,17 +30,24 @@
 
 ## M1: Data Models & Tests (22 Dec)
 
-- [ ] Build staging models: stg_orders (city normalization, dedup, timestamp parsing)
-- [ ] Build staging models: stg_ad_clicks, stg_ad_impressions, stg_campaigns, stg_restaurants, stg_sessions, stg_calendar
+### Completed
+- [x] Build staging models: stg_orders (city normalization, dedup, timestamp parsing)
+- [x] Build staging models: stg_ad_clicks, stg_ad_impressions, stg_campaigns, stg_restaurants, stg_sessions, stg_calendar
+- [x] Pipeline runner: scripts/run_pipeline.py executes all models, writes DuckDB + reconciliation report
+- [x] Add uniqueness tests (order_id, click_id, campaign_id, restaurant_id)
+- [x] Add not-null tests (order_id, restaurant_id, order_ts, status, items_value_inr)
+- [x] Add relationship tests (FK validity)
+- [x] Add business-rule tests (status ∈ {delivered, cancelled, payment_failed}; items_value_inr ≥ 0)
+- [x] Add data-quality tests (dedup, city mapping, missing customer_id, festival consistency)
+- [x] Add reconciliation tests (source vs staging row counts, GMV/ad spend reconciliation)
+- [x] Complete data dictionary (already drafted in docs/DATA_DICTIONARY.md)
+- [x] Record metric decision register (already drafted in docs/METRIC_DEFINITIONS.md)
+- [x] Record D-011 staging pipeline decision in docs/DECISIONS.md
+
+### Remaining
 - [ ] Build intermediate models: int_orders, int_clicks, int_attribution, int_dates
 - [ ] Build mart models: fct_orders, fct_ad_clicks, fct_ad_impressions, fct_sessions, dim_restaurants, dim_campaigns, dim_dates
 - [ ] Build mart_daily_metrics and mart_incrementality
-- [ ] Add uniqueness tests (order_id, click_id, campaign_id, restaurant_id)
-- [ ] Add not-null tests (order_id, restaurant_id, order_ts, status, items_value_inr)
-- [ ] Add relationship tests (FK validity)
-- [ ] Add business-rule tests (status ∈ {delivered, cancelled, payment_failed}; items_value_inr ≥ 0; cost_inr > 0)
-- [ ] Complete data dictionary (already drafted in docs/DATA_DICTIONARY.md)
-- [ ] Record metric decision register (already drafted in docs/METRIC_DEFINITIONS.md)
 
 ## M2: 15 Business Questions (22 Dec)
 

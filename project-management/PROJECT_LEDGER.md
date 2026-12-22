@@ -43,7 +43,7 @@ Submission deadline: 27 December 2026, 11:59 PM IST.
 - Next: Build staging models (city normalization using city_std, order
   deduplication rule, timestamp parsing) — see Investigation A recommendation.
 
-Overall project progress: ~15%
+Overall project progress: ~25%
 
 ---
 
@@ -74,6 +74,9 @@ Overall project progress: ~15%
 | 21 Dec | project-management/BLOCKERS.md created | Verified | project-management/BLOCKERS.md |
 | 22 Dec | Data quality investigation — duplicates, city aliases, missing customer_id, missing festival names | Verified | analysis/r/data_quality_investigation.R + 6 deliverables in analysis/r/outputs/ |
 | 22 Dec | R located at C:\Program Files\R\R-4.6.2\bin (not on default PATH); tidyverse/ggplot2 available | Verified | Rscript runs successfully |
+| 22 Dec | M1.1 Staging Pipeline — 7 staging models built (stg_orders, stg_ad_clicks, stg_ad_impressions, stg_campaigns, stg_restaurants, stg_sessions, stg_calendar) | Verified | models/staging/*.sql, scripts/run_pipeline.py |
+| 22 Dec | M1.1 Automated tests — 62 pytest tests passing (structural, data-quality, referential integrity, reconciliation) | Verified | tests/test_*.py |
+| 22 Dec | M1.1 Pipeline runner — scripts/run_pipeline.py executes all models, writes DuckDB + reconciliation report | Verified | scripts/run_pipeline.py |
 
 ---
 
@@ -81,7 +84,7 @@ Overall project progress: ~15%
 
 | Activity | Started | Owner | Expected Completion |
 |---|---|---|---|
-| M0 finalization — git init, commits, GitHub push | 21 Dec | — | Complete (256bafb) |
+| Intermediate + mart models | 22 Dec | — | 23 Dec |
 
 ---
 
@@ -89,19 +92,18 @@ Overall project progress: ~15%
 
 | # | Activity | Priority | Depends On |
 |---|---|---|---|
-| 1 | git init + first commit (all documentation) | High | None |
-| 2 | Build staging models (city normalization, dedup, parsing) | High | D-005, D-006 |
-| 3 | Add data tests (uniqueness, not-null, relationships) | High | Staging models |
-| 4 | Build intermediate + mart models | High | Staging models |
-| 5 | Answer 15 business questions with SQL | High | Mart models |
-| 6 | Incrementality DiD design and estimation | High | Mart models, D-009 |
-| 7 | Week-21 root cause decomposition | High | Mart models |
-| 8 | Ads dashboard + restaurant dashboard | Medium | Mart models, D-010 |
-| 9 | AI Analyst API (POST /api/ask) + semantic YAML | High | Mart models |
-| 10 | AI Analyst 20-question evaluation | Medium | AI Analyst API |
-| 11 | Executive readout PDF | Medium | All analysis complete |
-| 12 | Deployment + link verification | High | All deliverables |
-| 13 | Final submission before 27 Dec 11:59 PM IST | High | All above |
+| 1 | Build intermediate models (int_orders, int_clicks, int_attribution, int_dates) | High | Staging models (M1.1 complete) |
+| 2 | Build mart models (fct_orders, fct_ad_clicks, fct_ad_impressions, fct_sessions, dim_restaurants, dim_campaigns, dim_dates) | High | Intermediate models |
+| 3 | Build mart_daily_metrics and mart_incrementality | High | Mart models |
+| 4 | Answer all 15 business questions with SQL | High | Mart models |
+| 5 | Incrementality DiD design and estimation | High | Mart models, D-009 |
+| 6 | Week-21 root cause decomposition | High | Mart models |
+| 7 | Ads dashboard + restaurant dashboard | Medium | Mart models, D-010 |
+| 8 | AI Analyst API (POST /api/ask) + semantic YAML | High | Mart models |
+| 9 | AI Analyst 20-question evaluation | Medium | AI Analyst API |
+| 10 | Executive readout PDF | Medium | All analysis complete |
+| 11 | Deployment + link verification | High | All deliverables |
+| 12 | Final submission before 27 Dec 11:59 PM IST | High | All above |
 
 ---
 

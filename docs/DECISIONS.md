@@ -73,6 +73,13 @@ rationale. This file is updated whenever a decision is made or reversed.
 **Date:** 21 Dec 2026
 **Status:** Adopted
 
+## Decision D-011: Staging Pipeline Design
+**Decision:** Staging models implemented as DuckDB SQL (`models/staging/stg_*.sql`) executed by `scripts/run_pipeline.py`. Orders deduplicated by `order_id` keeping one row (1,195 exact + 5 near-duplicates resolved deterministically preferring non-null customer_id). City aliases normalized via `city_standardized` field while preserving original `city`. Missing `customer_id` retained (not imputed). `festival_name` preserved as-is (structural missingness on non-festival days). Near-duplicate order IDs logged in `stg_orders_duplicate_audit` for traceability.
+**Rationale:** Follows dbt-style staging pattern from ARCHITECTURE.md. Honors all data-quality investigation findings (analysis/r/outputs/). Deterministic dedup ordering ensures reproducibility. Audit trail preserves transparency for the 5 near-duplicate IDs requiring review.
+**Source:** Data quality investigation report (analysis/r/outputs/Data_Quality_Investigation_Report.md).
+**Date:** 22 Dec 2026
+**Status:** Adopted
+
 ## Pending Decisions
 
 | # | Decision Needed | Impact | Status |

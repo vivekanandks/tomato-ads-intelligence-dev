@@ -49,3 +49,15 @@ Dataset/
 
 # Logs
 *.log
+
+# Generated analytical database (reproducible via pipeline)
+*.duckdb
+
+# Generated reconciliation outputs
+data/
+
+# Pytest cache
+.pytest_cache/
+
+# Raw assessment dataset - do not commit (download from documented URL instead)
+tomato_ads_v1.zip
