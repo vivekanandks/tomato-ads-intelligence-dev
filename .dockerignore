@@ -1,0 +1,16 @@
+.git
+.github
+.pytest_cache
+__pycache__
+*.py[cod]
+*.log
+.venv
+venv
+ENV
+.env
+.env.*
+Dataset/
+*.duckdb
+tomato_ads_v1.zip
+.RData
+.Rhistory
