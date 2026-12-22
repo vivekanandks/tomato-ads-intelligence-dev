@@ -1,10 +1,10 @@
 # Project Ledger — Tomato Ads Intelligence
 
 **Repository:** C:\Users\hp\Desktop\Vivekanand\Accio\tomato-ads-intelligence-dev
-**Last updated:** 22 December 2026
-**Git status:** 9 commits on master (latest `666ccb3`); M1.3 mart models and tests added (ready to commit)
+**Last updated:** 23 December 2026
+**Git status:** Branch `feature/complete-platform-m2-m8` (baseline `486ff04`; AI Analyst corrections validated in Docker & 182/182 pytest passing)
 **Remote:** https://github.com/vivekanandks/tomato-ads-intelligence-dev.git (private)
-**Last commit hash:** 666ccb3
+**Last commit hash:** 486ff04 (master at 3604279)
 
 ---
 
@@ -51,7 +51,7 @@ Submission deadline: 27 December 2026, 11:59 PM IST.
 - R Data-Quality Investigation: CLOSED — fixed city `setequal` validation (using `orders_std$city_standardized`), raw PK uniqueness (`FAIL`) + post-dedup reconciliation (`PASS`), and removed unsupported MCAR wording; script rerun and outputs regenerated.
 - M4 (Week-21 Root Cause): COMPLETE — LMDI decomposition + segment isolation identified Android `v7.4.0` × UPI regression in Kolkata (`606/940 = 64.47%` failure rate, `~₹348,880` direct loss, `86.7%` delivery-rate contribution); rainfall ruled out.
 - M5 (Dashboards + AI Analyst): COMPLETE — `semantic/metrics.yml`, `app/api/sql_guard.py`, `app/api/ai_analyst.py`, `app/api/main.py` (unified FastAPI dashboards + exact `POST /api/ask` contract).
-- M6 (AI Analyst Evaluation): COMPLETE — **20/20 (100%)** evaluation suite passing (`analysis/05_ai_analyst_eval/*`); documented failure case & preventive control.
+- M6 (AI Analyst Evaluation): COMPLETE — **25/25 (100%)** expanded evaluation suite passing (original 20/20 + 5 regression checks in `analysis/05_ai_analyst_eval/*`); Issues A/B/C fixed (`D-018`) and validated in local Docker container (`182/182` pytest passing).
 - M7 (Deployment Config + Executive PDF): COMPLETE — `Dockerfile`, `Procfile`, `docs/DEPLOYMENT.md` (`PD-04` → `D-017`, Render), and 2-page PDF (`docs/Tomato_Ads_Executive_Readout.pdf`). Live cloud deploy requires user's Render account.
 - M8 (Final Verification): COMPLETE — ready for diff review, commit, push, and live Render deployment.
 
@@ -233,6 +233,7 @@ The metric_spec.md explicitly flags: which revenue (GMV), which attribution wind
 | 22 Dec | Data quality investigation | Completed investigations A-D (duplicates, city aliases, missing customer_id, missing festival names); generated 6 deliverables + reproducible R script; verified reproducibility |
 | 22 Dec | M1.2 Intermediate Models | Built 4 intermediate SQL models (int_dates, int_orders, int_clicks, int_attribution) with dependency-ordered pipeline; 103 pytest tests passing; documentation updated |
 | 22 Dec | M1.2 Verification + Sync | Verified M1.1/M1.2 locally; synchronised with GitHub (commit 068fc37 pushed to origin/master); reconciled project tracking files |
+| 23 Dec | AI Analyst Corrections (Issues A/B/C) | Fixed city-level CTR breakdown intent, causal iROAS SQL provenance consistency, and Kolkata W21 root-cause SQL verification (D-018); added 10 regression tests (`tests/test_ai_analyst_regressions.py`), expanded eval to 25/25 (100%), verified 182/182 pytest + rebuilt/validated Docker container |
 
 ---
 

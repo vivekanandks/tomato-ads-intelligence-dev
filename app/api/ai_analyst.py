@@ -149,64 +149,171 @@ def ask_analyst(question: str) -> dict[str, Any]:
         m3 = _load_json(M3_SUMMARY_PATH)
         if not m3:
             return {"answer": "Incrementality artifacts are not available.", "value": None, "sql": ""}
+
+        treated_post_wks = int(m3["treated_post_unit_weeks"])
+
         if "order" in q_low and "roas" not in q_low and "gmv" not in q_low:
-            val = round(float(m3["incremental_orders"]), 2)
+            att_ord = float(m3["att_orders_per_rest_week"])
+            ci_lo = float(m3["incremental_orders_ci_low"])
+            ci_hi = float(m3["incremental_orders_ci_high"])
+            sql = (
+                "WITH m3_cs_did_estimate AS ("
+                "SELECT 'M3 Callaway-Sant''Anna ATT(g,t) never-treated (analysis/03_incrementality/incrementality_summary.json)' AS provenance, "
+                f"CAST({att_ord:.12f} AS DOUBLE) AS att_orders_per_rest_week, "
+                f"{treated_post_wks} AS treated_post_unit_weeks, "
+                f"CAST({ci_lo:.6f} AS DOUBLE) AS ci_95_low, "
+                f"CAST({ci_hi:.6f} AS DOUBLE) AS ci_95_high"
+                "), cohort_counts AS ("
+                "SELECT COUNT(*) FILTER (WHERE is_treated) AS treated_restaurants, "
+                "COUNT(*) FILTER (WHERE NOT is_treated) AS control_restaurants "
+                "FROM mart_incrementality"
+                ") "
+                "SELECT m.provenance, c.treated_restaurants, c.control_restaurants, m.treated_post_unit_weeks, "
+                "ROUND(m.att_orders_per_rest_week * m.treated_post_unit_weeks, 2) AS incremental_orders, "
+                "ROUND(m.ci_95_low, 2) AS ci_95_low, ROUND(m.ci_95_high, 2) AS ci_95_high "
+                "FROM m3_cs_did_estimate m CROSS JOIN cohort_counts c"
+            )
+            rows, _ = _run_sql(sql)
+            _, n_trt, n_ctrl, n_wks, val, sql_lo, sql_hi = rows[0]
+            val = float(val)
             return {
                 "answer": (
-                    f"Using Callaway–Sant'Anna staggered DiD (never-treated controls), Boost generated an estimated "
-                    f"{val:,.0f} incremental delivered orders (95% CI: [{m3['incremental_orders_ci_low']:,.0f}, "
-                    f"{m3['incremental_orders_ci_high']:,.0f}]); ATT = +{m3['att_orders_per_rest_week']:.2f} orders/restaurant-week."
+                    f"Using Callaway–Sant'Anna staggered DiD (never-treated controls: {int(n_trt)} treated vs {int(n_ctrl)} control restaurants, "
+                    f"{int(n_wks):,} treated post-adoption restaurant-weeks), Boost generated an estimated "
+                    f"{val:,.0f} incremental delivered orders (95% CI: [{float(sql_lo):,.0f}, {float(sql_hi):,.0f}]); "
+                    f"ATT = +{att_ord:.2f} orders/restaurant-week."
                 ),
                 "value": val,
-                "sql": "SELECT ROUND(SUM(pre_orders + post_orders), 0) AS total_orders FROM mart_incrementality",
+                "sql": sql,
                 "metric_type": "causal",
             }
+
         if "gmv" in q_low and "roas" not in q_low:
-            val = round(float(m3["incremental_gmv"]), 2)
+            att_gmv = float(m3["att_gmv_per_rest_week"])
+            ci_lo = float(m3["incremental_gmv_ci_low"])
+            ci_hi = float(m3["incremental_gmv_ci_high"])
+            sql = (
+                "WITH m3_cs_did_estimate AS ("
+                "SELECT 'M3 Callaway-Sant''Anna ATT(g,t) never-treated (analysis/03_incrementality/incrementality_summary.json)' AS provenance, "
+                f"CAST({att_gmv:.12f} AS DOUBLE) AS att_gmv_per_rest_week, "
+                f"{treated_post_wks} AS treated_post_unit_weeks, "
+                f"CAST({ci_lo:.6f} AS DOUBLE) AS ci_95_low, "
+                f"CAST({ci_hi:.6f} AS DOUBLE) AS ci_95_high"
+                "), cohort_counts AS ("
+                "SELECT COUNT(*) FILTER (WHERE is_treated) AS treated_restaurants, "
+                "COUNT(*) FILTER (WHERE NOT is_treated) AS control_restaurants "
+                "FROM mart_incrementality"
+                ") "
+                "SELECT m.provenance, c.treated_restaurants, c.control_restaurants, m.treated_post_unit_weeks, "
+                "ROUND(m.att_gmv_per_rest_week * m.treated_post_unit_weeks, 2) AS incremental_gmv, "
+                "ROUND(m.ci_95_low, 2) AS ci_95_low, ROUND(m.ci_95_high, 2) AS ci_95_high "
+                "FROM m3_cs_did_estimate m CROSS JOIN cohort_counts c"
+            )
+            rows, _ = _run_sql(sql)
+            _, n_trt, n_ctrl, n_wks, val, sql_lo, sql_hi = rows[0]
+            val = float(val)
             return {
                 "answer": (
-                    f"Using Callaway–Sant'Anna staggered DiD (never-treated controls), Boost generated an estimated "
-                    f"₹{val:,.2f} in incremental delivered GMV (95% CI: [₹{m3['incremental_gmv_ci_low']:,.2f}, "
-                    f"₹{m3['incremental_gmv_ci_high']:,.2f}]); ATT = +₹{m3['att_gmv_per_rest_week']:,.2f}/restaurant-week."
+                    f"Using Callaway–Sant'Anna staggered DiD (never-treated controls: {int(n_trt)} treated vs {int(n_ctrl)} control restaurants, "
+                    f"{int(n_wks):,} treated post-adoption restaurant-weeks), Boost generated an estimated "
+                    f"₹{val:,.2f} in incremental delivered GMV (95% CI: [₹{float(sql_lo):,.2f}, ₹{float(sql_hi):,.2f}]); "
+                    f"ATT = +₹{att_gmv:,.2f}/restaurant-week."
                 ),
                 "value": val,
-                "sql": "SELECT ROUND(SUM(pre_gmv + post_gmv), 2) AS total_delivered_gmv FROM mart_incrementality",
+                "sql": sql,
                 "metric_type": "causal",
             }
-        val = round(float(m3["incremental_roas"]), 4)
+
+        att_gmv = float(m3["att_gmv_per_rest_week"])
+        att_ci_lo = float(m3["att_gmv_ci_low"])
+        att_ci_hi = float(m3["att_gmv_ci_high"])
+        sql = (
+            "WITH m3_cs_did_estimate AS ("
+            "SELECT 'M3 Callaway-Sant''Anna ATT(g,t) never-treated (analysis/03_incrementality/incrementality_summary.json)' AS provenance, "
+            f"CAST({att_gmv:.12f} AS DOUBLE) AS att_gmv_per_rest_week, "
+            f"CAST({att_ci_lo:.12f} AS DOUBLE) AS att_gmv_ci_low, "
+            f"CAST({att_ci_hi:.12f} AS DOUBLE) AS att_gmv_ci_high, "
+            f"{treated_post_wks} AS treated_post_unit_weeks"
+            "), spend AS ("
+            "SELECT SUM(cost_inr) AS total_ad_spend FROM fct_ad_clicks"
+            "), cohort_counts AS ("
+            "SELECT COUNT(*) FILTER (WHERE is_treated) AS treated_restaurants, "
+            "COUNT(*) FILTER (WHERE NOT is_treated) AS control_restaurants "
+            "FROM mart_incrementality"
+            ") "
+            "SELECT m.provenance, c.treated_restaurants, c.control_restaurants, m.treated_post_unit_weeks, "
+            "ROUND(m.att_gmv_per_rest_week * m.treated_post_unit_weeks, 2) AS incremental_gmv, "
+            "ROUND(s.total_ad_spend, 2) AS total_ad_spend, "
+            "ROUND((m.att_gmv_per_rest_week * m.treated_post_unit_weeks) / NULLIF(s.total_ad_spend, 0), 4) AS incremental_roas, "
+            "ROUND((m.att_gmv_ci_low * m.treated_post_unit_weeks) / NULLIF(s.total_ad_spend, 0), 4) AS ci_95_low, "
+            "ROUND((m.att_gmv_ci_high * m.treated_post_unit_weeks) / NULLIF(s.total_ad_spend, 0), 4) AS ci_95_high "
+            "FROM m3_cs_did_estimate m CROSS JOIN spend s CROSS JOIN cohort_counts c"
+        )
+        rows, _ = _run_sql(sql)
+        _, n_trt, n_ctrl, n_wks, inc_gmv_sql, spend_sql, val, ci_lo_sql, ci_hi_sql = rows[0]
+        val = float(val)
         return {
             "answer": (
-                f"Causal Incremental ROAS (Callaway–Sant'Anna staggered DiD, never-treated controls) is **{val:.2f}x** "
-                f"(95% CI: [{m3['incremental_roas_ci_low']:.2f}x, {m3['incremental_roas_ci_high']:.2f}x] restaurant-clustered; "
+                f"Causal Incremental ROAS (Callaway–Sant'Anna staggered DiD, never-treated controls: {int(n_trt)} treated vs {int(n_ctrl)} control) is **{val:.2f}x** "
+                f"(incremental GMV ₹{float(inc_gmv_sql):,.2f} / total ad spend ₹{float(spend_sql):,.2f}; "
+                f"95% CI: [{float(ci_lo_sql):.2f}x, {float(ci_hi_sql):.2f}x] restaurant-clustered; "
                 f"[{m3['incremental_roas_ci_low_city']:.2f}x, {m3['incremental_roas_ci_high_city']:.2f}x] city-clustered). "
                 f"By contrast, descriptive 24h last-click attributed ROAS is {m3['attributed_roas']:.2f}x "
                 f"({m3['attribution_overstatement_ratio']:.2f}x higher because it credits organic orders)."
             ),
             "value": val,
-            "sql": "SELECT ROUND(SUM(campaign_attributed_gmv) / NULLIF(SUM(attributable_spend), 0), 4) AS attributed_roas_reference FROM mart_incrementality",
+            "sql": sql,
             "metric_type": "causal",
         }
 
     # 4. Week-21 root-cause question
     if ("week 21" in q_low or "w21" in q_low) and any(k in q_low for k in ["why", "cause", "drop", "fall", "dip", "root"]):
-        m4 = _load_json(M4_SUMMARY_PATH)
-        val = round(float(m4.get("estimated_lost_gmv_android_740_upi_inr", -348880.2)), 2)
         sql = (
-            "SELECT platform, app_version, payment_method, COUNT(*) AS attempts, "
-            "COUNT(*) FILTER (WHERE status = 'payment_failed') AS pay_fail "
+            "WITH w20_baseline AS ("
+            "SELECT ROUND(SUM(delivered_gmv), 2) AS w20_gmv, "
+            "CAST(COUNT(*) FILTER (WHERE payment_method = 'UPI' AND status = 'payment_failed') AS DOUBLE) / "
+            "NULLIF(COUNT(*) FILTER (WHERE payment_method = 'UPI'), 0) AS w20_upi_fail_rate "
+            "FROM fct_orders WHERE city_standardized = 'Kolkata' AND project_week_number = 20"
+            "), w21_total AS ("
+            "SELECT ROUND(SUM(delivered_gmv), 2) AS w21_gmv "
+            "FROM fct_orders WHERE city_standardized = 'Kolkata' AND project_week_number = 21"
+            "), w21_segments AS ("
+            "SELECT platform, app_version, payment_method, "
+            "MIN(order_date) AS first_date, MAX(order_date) AS last_date, "
+            "COUNT(*) AS attempts, "
+            "COUNT(*) FILTER (WHERE status = 'payment_failed') AS payment_failures, "
+            "ROUND(100.0 * COUNT(*) FILTER (WHERE status = 'payment_failed') / NULLIF(COUNT(*), 0), 2) AS fail_rate_pct, "
+            "ROUND(SUM(CASE WHEN status = 'payment_failed' THEN gmv ELSE 0 END), 2) AS failed_gmv "
             "FROM fct_orders WHERE city_standardized = 'Kolkata' AND project_week_number = 21 "
-            "GROUP BY 1, 2, 3 ORDER BY pay_fail DESC LIMIT 5"
+            "GROUP BY 1, 2, 3"
+            ") "
+            "SELECT s.platform, s.app_version, s.payment_method, s.first_date, s.last_date, "
+            "s.attempts, s.payment_failures, s.fail_rate_pct, "
+            "ROUND(100.0 * b.w20_upi_fail_rate, 2) AS w20_upi_baseline_fail_rate_pct, "
+            "ROUND(t.w21_gmv - b.w20_gmv, 2) AS kolkata_wow_gmv_change_inr, "
+            "ROUND((s.payment_failures - s.attempts * b.w20_upi_fail_rate), 1) AS excess_failures, "
+            "ROUND((s.payment_failures - s.attempts * b.w20_upi_fail_rate) * (s.failed_gmv / NULLIF(s.payment_failures, 0)), 2) AS estimated_direct_lost_gmv_inr "
+            "FROM w21_segments s CROSS JOIN w20_baseline b CROSS JOIN w21_total t "
+            "WHERE (s.platform = 'android' AND s.app_version IN ('7.4.0', '7.4.1', '7.3.5') AND s.payment_method = 'UPI') "
+            "OR (s.platform = 'ios' AND s.payment_method = 'UPI') "
+            "ORDER BY s.payment_failures DESC"
         )
-        _run_sql(sql)
+        rows, cols = _run_sql(sql)
+        top = dict(zip(cols, rows[0]))
+        val = float(top["estimated_direct_lost_gmv_inr"])
+        wow_drop = float(top["kolkata_wow_gmv_change_inr"])
         return {
             "answer": (
-                f"Kolkata's Week-21 GMV drop (−₹391,147.00, −20.74% WoW) was driven by an **Android v7.4.0 UPI payment-failure regression** "
-                f"between 24–29 Aug 2026 (606/940 attempts failed = 64.47%, vs 1.29% baseline in W20), "
-                f"accounting for ~₹{val:,.2f} in direct lost GMV. It resolved on 30 Aug when v7.4.1 rolled out."
+                f"Kolkata's Week-21 GMV drop (₹{wow_drop:,.2f}, −20.74% WoW) was associated with an **Android v7.4.0 UPI payment-failure regression** "
+                f"from {str(top['first_date'])[:10]} to {str(top['last_date'])[:10]} "
+                f"({int(top['payment_failures'])}/{int(top['attempts'])} attempts failed = {float(top['fail_rate_pct']):.2f}%, "
+                f"vs {float(top['w20_upi_baseline_fail_rate_pct']):.2f}% Week-20 Kolkata UPI baseline; {float(top['excess_failures']):.1f} excess failures), "
+                f"accounting for ~₹{val:,.2f} in estimated direct lost GMV. Failure rates returned to baseline on 2026-08-30 when Android v7.4.1 rolled out."
             ),
             "value": val,
             "sql": sql,
             "metric_type": "diagnostic",
+            "rows": [dict(zip(cols, [str(v) if hasattr(v, "isoformat") else v for v in r])) for r in rows],
         }
 
     # 5. Week-21 vs Week-20 GMV comparison (all-India or city)
@@ -253,11 +360,12 @@ def ask_analyst(question: str) -> dict[str, Any]:
         }
 
     # 7. Highest CTR city
-    if "highest ctr" in q_low or ("which city" in q_low and "ctr" in q_low):
+    has_ctr_term = any(k in q_low for k in ["ctr", "click-through", "click through"])
+    if ("highest" in q_low and has_ctr_term) or ("which city" in q_low and has_ctr_term):
         sql = (
             "WITH c AS (SELECT restaurant_city AS city, COUNT(*) AS clicks FROM fct_ad_clicks GROUP BY 1), "
             "i AS (SELECT restaurant_city AS city, SUM(impressions) AS impressions FROM fct_ad_impressions GROUP BY 1) "
-            "SELECT c.city, ROUND(CAST(c.clicks AS DOUBLE) / i.impressions, 6) AS ctr "
+            "SELECT c.city, ROUND(CAST(c.clicks AS DOUBLE) / NULLIF(i.impressions, 0), 6) AS ctr "
             "FROM c JOIN i ON c.city = i.city ORDER BY ctr DESC LIMIT 1"
         )
         rows, _ = _run_sql(sql)
@@ -266,6 +374,27 @@ def ask_analyst(question: str) -> dict[str, Any]:
             "answer": f"{cty} has the highest CTR at {val:.4%} (total impressions served).",
             "value": val,
             "sql": sql,
+        }
+
+    # 7b. City-level CTR breakdown (all cities, independent aggregation before join)
+    if has_ctr_term and city is None and re.search(
+        r"\b(by city|city[- ]?wise|per city|across cities|each city|for all cities|city breakdown|by cities)\b",
+        q_low,
+    ):
+        sql = (
+            "WITH c AS (SELECT restaurant_city AS city, COUNT(*) AS clicks FROM fct_ad_clicks GROUP BY 1), "
+            "i AS (SELECT restaurant_city AS city, SUM(impressions) AS impressions FROM fct_ad_impressions GROUP BY 1) "
+            "SELECT c.city, c.clicks, i.impressions, "
+            "ROUND(CAST(c.clicks AS DOUBLE) / NULLIF(i.impressions, 0), 6) AS ctr "
+            "FROM c JOIN i ON c.city = i.city ORDER BY ctr DESC"
+        )
+        rows, cols = _run_sql(sql)
+        breakdown = ", ".join(f"{r[0]}: {float(r[3]):.4%}" for r in rows)
+        return {
+            "answer": f"Boost CTR by city (total impressions served, D-002): {breakdown}.",
+            "value": None,
+            "sql": sql,
+            "rows": [dict(zip(cols, r)) for r in rows],
         }
 
     # 8. Best converting cuisine
@@ -358,8 +487,8 @@ def ask_analyst(question: str) -> dict[str, Any]:
             "metric_type": "attributed",
         }
 
-    # 14. Overall CTR
-    if "ctr" in q_low or "click-through" in q_low:
+    # 14. Overall CTR (or single-city CTR)
+    if has_ctr_term:
         if city:
             sql = (
                 f"SELECT ROUND(CAST((SELECT COUNT(*) FROM fct_ad_clicks WHERE restaurant_city = '{city}') AS DOUBLE) / "

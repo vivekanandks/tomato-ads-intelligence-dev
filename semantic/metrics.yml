@@ -124,30 +124,34 @@ metrics:
     label: "Incremental GMV (Causal CS-DiD ATT)"
     type: "causal"
     unit: "INR"
-    source_table: "analysis/03_incrementality/incrementality_summary.json"
+    source_table: "analysis/03_incrementality/incrementality_summary.json + mart_incrementality"
     value: 7629698.64
     ci_95: [5453691.61, 9805705.67]
-    estimator: "Callaway-Sant'Anna ATT(g,t), never-treated controls"
-    caveat: "Causal estimate from staggered rollout DiD; 9 city clusters caveat (UQ-02)."
+    estimator: "Callaway-Sant'Anna ATT(g,t), never-treated controls (411 treated vs 669 control, 5,089 post unit-weeks)"
+    sql_provenance: "Transparent CTE combining persisted M3 CS-DiD ATT with live mart_incrementality cohort counts"
+    caveat: "Causal estimate from staggered rollout DiD; 9 city clusters caveat (UQ-02). Never substitute attributed GMV."
 
   incremental_orders:
     label: "Incremental Delivered Orders (Causal CS-DiD ATT)"
     type: "causal"
     unit: "orders"
-    source_table: "analysis/03_incrementality/incrementality_summary.json"
+    source_table: "analysis/03_incrementality/incrementality_summary.json + mart_incrementality"
     value: 13780.61
     ci_95: [10611.70, 16949.53]
     estimator: "Callaway-Sant'Anna ATT(g,t), never-treated controls"
+    sql_provenance: "Transparent CTE combining persisted M3 CS-DiD ATT with live mart_incrementality cohort counts"
 
   incremental_roas:
     label: "Incremental ROAS (Causal iROAS)"
     type: "causal"
     unit: "ratio (x)"
-    source_table: "analysis/03_incrementality/incrementality_summary.json"
+    source_table: "analysis/03_incrementality/incrementality_summary.json + fct_ad_clicks + mart_incrementality"
     value: 0.9814
     ci_95: [0.7015, 1.2613]
     ci_95_city_clustered: [0.7851, 1.1777]
-    caveat: "STRICTLY SEPARATE from attributed ROAS (3.11x). Near break-even (1.0x)."
+    sql: "ROUND((att_gmv_per_rest_week * treated_post_unit_weeks) / NULLIF(SUM(fct_ad_clicks.cost_inr), 0), 4)"
+    sql_provenance: "Persisted M3 Callaway-Sant'Anna ATT numerator divided by live fct_ad_clicks total ad spend denominator"
+    caveat: "STRICTLY SEPARATE from attributed ROAS (3.11x). Near break-even (1.0x). Never compute from attributed GMV."
 
   cancellation_rate:
     label: "Cancellation Rate"

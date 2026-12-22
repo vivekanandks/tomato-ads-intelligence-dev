@@ -110,8 +110,9 @@
 
 - [x] Create 20 test questions (straightforward, grouped, date-range, ambiguous, clarification, incrementality, refusal, null)
 - [x] Evaluate numerical correctness, SQL correctness, metric adherence, filter/grain, clarification, refusal, chart suitability
-- [x] Report transparent accuracy measure with defined scoring rules
+- [x] Report transparent accuracy measure with defined scoring rules (25/25 = 100%, including Issues A/B/C regression checks)
 - [x] Document one failure case (question, wrong answer, why failed, detection, correct answer, preventive control)
+- [x] Add dedicated AI Analyst regression tests (`tests/test_ai_analyst_regressions.py`) and validate in local Docker container
 
 ## M7: Deployment + Executive PDF (26 Dec)
 

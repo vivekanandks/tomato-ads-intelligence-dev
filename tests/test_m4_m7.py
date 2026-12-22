@@ -97,8 +97,12 @@ def test_api_ask_exact_contract():
 
 def test_m6_evaluation_20_of_20_passed():
     df = pd.read_csv(REPO_ROOT / "analysis" / "05_ai_analyst_eval" / "ai_analyst_eval_results.csv")
-    assert len(df) == 20
-    assert int(df["passed"].sum()) == 20
+    assert len(df) >= 20
+    # Original 20 questions (E01-E20) all pass, plus all expanded regression questions
+    orig20 = df[df["id"].isin([f"E{i:02d}" for i in range(1, 21)])]
+    assert len(orig20) == 20
+    assert int(orig20["passed"].sum()) == 20
+    assert int(df["passed"].sum()) == len(df)
 
 
 # ---------------------------------------------------------------------------
