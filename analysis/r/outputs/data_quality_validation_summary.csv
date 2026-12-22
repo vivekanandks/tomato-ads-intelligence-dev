@@ -1,5 +1,6 @@
 check_category,check_name,result,threshold,status,detail
-primary_key,order_id uniqueness (orders),unique=811935 of 813135 rows,unique == rows,PASS,811935 unique of 813135; 1200 duplicated ids
+primary_key,order_id uniqueness (raw orders),unique=811935 of 813135 rows,unique == rows,FAIL,811935 unique of 813135; 1200 duplicated ids (1200 extra rows)
+primary_key,order_id uniqueness (deduplicated orders),unique=811935 of 811935 rows,unique == rows && rows == source unique,PASS,post-dedup reconciliation: 813135 -> 811935 rows (removes 1200 extra copies)
 duplicates,distinct duplicated order_ids,1200,investigate,INFO,1200 order_ids occur exactly twice
 duplicates,rows involved in duplicate order_ids,2400,investigate,INFO,2400 rows (0.3% of orders)
 duplicates,exact duplicates (all attributes identical),1195,investigate,INFO,all non-order attributes identical within pair
@@ -8,10 +9,10 @@ duplicates,occurrence distribution,"{""2"":[1200]}",max 2,PASS,all duplicated id
 city,distinct city values in orders (raw),13,investigate,INFO,13 variants
 city,distinct city values after standardization,9,== 9,PASS,9 canonical locations preserved
 city,alias records standardized,369,369,PASS,"Bombay, New Delhi, Calcutta, Bangalore"
-city,cross-dataset city consistency,"{""orders"":[13],""restaurants"":[9],""sessions"":[9],""calendar"":[9],""campaigns_via_restaurant"":[9]}",all == 9 canonical,PASS,orders standardized to match restaurants/sessions/calendar/campaigns
+city,cross-dataset city consistency,"{""orders_standardized"":[9],""restaurants"":[9],""sessions"":[9],""calendar"":[9],""campaigns_via_restaurant"":[9]}",exact set equality with 9 canonical cities,PASS,"setequal checks: orders_standardized=TRUE, restaurants=TRUE, sessions=TRUE, calendar=TRUE, campaigns_via_restaurant=TRUE"
 missingness,missing customer_id count,400,400 expected,PASS,0.0492% of orders
 missingness,missing customer_id GMV share,0.048802%,< 0.1%,PASS,negligible impact on aggregate GMV
-missingness,missing uniform across cities,"{""Ahmedabad"":[0.0462],""Bengaluru"":[0.056],""Chennai"":[0.0466],""Delhi"":[0.0523],""Hyderabad"":[0.0458],""Jaipur"":[0.0402],""Kolkata"":[0.04],""Mumbai"":[0.063],""Pune"":[0.0546]}",all ~0.04-0.06%,PASS,no city concentration (MCAR-like)
+missingness,missing customer_id rate by city (descriptive),"{""Ahmedabad"":[0.0462],""Bengaluru"":[0.056],""Chennai"":[0.0466],""Delhi"":[0.0523],""Hyderabad"":[0.0458],""Jaipur"":[0.0402],""Kolkata"":[0.04],""Mumbai"":[0.063],""Pune"":[0.0546]}",descriptive,INFO,observed range 0.0400% to 0.0630% across cities; no formal missingness-mechanism test conducted
 festival,calendar rows,1638,"1,638",PASS,9 cities x 182 days
 festival,festival days (is_festival=True),20,20 expected,PASS,
 festival,festival days missing festival_name,0,0,PASS,all festival days named

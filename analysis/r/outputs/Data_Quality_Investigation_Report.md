@@ -159,12 +159,14 @@ duplication; slight late-May cluster but no systematic date-based defect.
 **By restaurant:** most-affected (RMUM086: 9; RBEN071, RDEL057: 8 each) spread
 across cities — no single restaurant responsible.
 
-### 3.6 Statistical comparison: duplicated vs non-duplicated
+### 3.6 Descriptive comparison: duplicated vs non-duplicated
 
-Duplicated and non-duplicated records are statistically similar (mean GMV
-568.72 vs 571.29 INR; 95.0% vs 94.5% delivered). This supports treating the
-extra copies as pure duplication to be removed, not as distinct orders carrying
-different business information.
+Descriptively, duplicated and non-duplicated records have similar observed mean
+GMV (568.72 vs 571.29 INR) and delivery rates (95.0% vs 94.5%). No formal
+hypothesis test of distributional equivalence was performed. Together with
+identical timestamps and attributes within duplicate pairs, this descriptive
+evidence supports treating the extra copies as ingestion duplication rather
+than a separate order population.
 
 ### 3.7 Quantified impact on aggregate order counts and GMV
 
@@ -296,8 +298,9 @@ and not concentrated in any period (including week 21, 2026-08-24 to 2026-08-30)
 | Jaipur | 39 | 97,046 | 0.040% |
 | Kolkata | 35 | 87,626 | 0.040% |
 
-Range: 0.040% (Kolkata) to 0.063% (Mumbai) — a spread of only ~0.023
-percentage points. **Missingness is effectively uniform across cities.**
+Range: 0.040% (Kolkata) to 0.063% (Mumbai) — a spread of ~0.023 percentage
+points across cities (descriptive only; no formal uniformity or missingness
+mechanism test was conducted).
 (Alias cities Bombay/New Delhi/Calcutta/Bangalore have 0 missing, but their
 records are aliased to canonical cities where the missing orders actually sit.)
 
@@ -314,9 +317,9 @@ Missingness is broadly proportional to volume; no status is enriched.
 ### 5.5 Correlation with other observable characteristics
 
 Missingness varies only slightly across platform (~0.043% Android to ~0.060%
-iOS) and payment method (~0.040% Card to ~0.053% COD) — within ~0.02
-percentage points, consistent with random (MCAR-like) missingness rather than
-a systematic defect.
+iOS) and payment method (~0.040% Card to ~0.053% COD) — a descriptive spread of
+~0.02 percentage points. Formal MCAR/MAR/MNAR mechanism tests were not
+conducted, so no missingness mechanism claim is made.
 
 ### 5.6 Can these records contribute to aggregate order and GMV?
 
@@ -522,22 +525,23 @@ distribution across the 20 festival days.
 ## 10. Validation summary
 
 Full results: `analysis/r/outputs/data_quality_validation_summary.csv`.
-All 22 checks executed; key results:
+All 23 checks executed; key results:
 
 | Check | Scope | Status |
 |---|---|---|
-| Primary-key uniqueness — orders.order_id | orders.csv | FAIL (1,200 ids occur twice — known duplicate issue) |
+| Primary-key uniqueness — `orders.order_id` (raw) | orders.csv | FAIL (811,935 unique of 813,135 rows; 1,200 duplicated ids) |
+| Primary-key uniqueness — `orders.order_id` (deduplicated) | post-dedup reconciliation | PASS (811,935 unique of 811,935 rows) |
 | Duplicate order_ids — 1,200 ids, exactly 2x each | orders.csv | PASS (distribution confirmed) |
-| Exact vs non-exact duplicates | orders.csv | PASS (1,195 exact / 5 non-exact) |
+| Exact vs non-exact duplicates | orders.csv | INFO (1,195 exact / 5 non-exact) |
 | City mapping — 13 variants → 9 canonical | orders.csv | PASS |
 | City mapping — geographical locations unchanged | orders.csv | PASS (9 → 9) |
-| City mapping — cross-dataset canonical set identical | all datasets | PASS |
-| Missing customer_id — 400 (0.0492%), no city concentration | orders.csv | PASS |
+| City mapping — cross-dataset canonical set equality | orders_standardized, restaurants, sessions, calendar, campaigns | PASS (dynamic `setequal` check) |
+| Missing customer_id — 400 (0.0492%) | orders.csv | PASS (descriptive range 0.0400%–0.0630% across cities; no MCAR test conducted) |
 | Missing customer_id — GMV share 0.0488% | orders.csv | PASS |
 | Festival — is_festival / festival_name perfect consistency | calendar.csv | PASS |
-| Referential integrity — orders.restaurant_id → restaurants | PASS (0 invalid) |
-| Referential integrity — campaigns.restaurant_id → restaurants | PASS (0 invalid) |
-| Double-counting — GMV/order aggregation | WARN (+0.1469% if not deduped) |
+| Referential integrity — orders.restaurant_id → restaurants | orders.csv | PASS (0 invalid) |
+| Referential integrity — campaigns.restaurant_id → restaurants | campaigns.csv | PASS (0 invalid) |
+| Double-counting — GMV/order aggregation | orders.csv | PASS (<1% impact; +0.1469% if not deduped) |
 
 ### Record counts before / after standardization
 

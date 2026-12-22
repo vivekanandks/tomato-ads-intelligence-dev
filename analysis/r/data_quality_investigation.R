@@ -247,7 +247,7 @@ cat(sprintf("Canonical cities expected: %d  |  locations preserved: %s\n",
             length(CANONICAL_CITIES), geo_valid))
 
 distinct_per_ds <- list(
-  orders = n_distinct(orders$city),
+  orders_standardized = n_distinct(orders_std$city_standardized),
   restaurants = n_distinct(restaurants$city),
   sessions = n_distinct(sessions$city),
   calendar = n_distinct(calendar$city)
@@ -257,10 +257,34 @@ camp_city <- campaigns %>%
   pull(city)
 distinct_per_ds[["campaigns_via_restaurant"]] <- n_distinct(camp_city)
 
+city_sets <- list(
+  orders_standardized = sort(unique(orders_std$city_standardized)),
+  restaurants = sort(unique(restaurants$city)),
+  sessions = sort(unique(sessions$city)),
+  calendar = sort(unique(calendar$city)),
+  campaigns_via_restaurant = sort(unique(camp_city))
+)
+canonical_sorted <- sort(CANONICAL_CITIES)
+set_match_per_ds <- vapply(
+  city_sets,
+  function(s) setequal(s, canonical_sorted),
+  logical(1)
+)
+cross_ds_valid <- all(set_match_per_ds)
+
+# Post-deduplication reconciliation check (deterministic: prefer non-NA customer_id, canonical city)
+dedup_orders <- orders_std %>%
+  arrange(order_id, is.na(customer_id), city != city_standardized) %>%
+  distinct(order_id, .keep_all = TRUE)
+dedup_rows <- nrow(dedup_orders)
+dedup_unique_ids <- n_distinct(dedup_orders$order_id)
+dedup_valid <- (dedup_rows == unique_ids) && (dedup_unique_ids == dedup_rows)
+
 alias_records_total <- sum(filter(mapping, !original_city %in% CANONICAL_CITIES)$n_records)
 canonical_records_total <- sum(filter(mapping, original_city %in% CANONICAL_CITIES)$n_records)
 cat(sprintf("Alias (non-canonical) records: %d | canonical records: %d\n",
             alias_records_total, canonical_records_total))
+cat(sprintf("Cross-dataset canonical city set equality: %s\n", cross_ds_valid))
 
 # ---- 4. Investigation C: missing customer IDs -------------------------------
 cat("--------------------------------------------------------------------\n")
@@ -419,12 +443,18 @@ occurrence_dist_named <- as.list(setNames(freq_dist$num_order_ids,
 
 validation_rows <- bind_rows(
   list(
-    list(check_category = "primary_key", check_name = "order_id uniqueness (orders)",
+    list(check_category = "primary_key", check_name = "order_id uniqueness (raw orders)",
          result = paste0("unique=", unique_ids, " of ", total_rows, " rows"),
          threshold = "unique == rows",
-         status = ifelse(unique_ids == total_rows - n_extra, "PASS", "FAIL"),
+         status = ifelse(unique_ids == total_rows, "PASS", "FAIL"),
          detail = paste0(unique_ids, " unique of ", total_rows,
-                         "; ", n_dup_ids, " duplicated ids")),
+                         "; ", n_dup_ids, " duplicated ids (", n_extra, " extra rows)")),
+    list(check_category = "primary_key", check_name = "order_id uniqueness (deduplicated orders)",
+         result = paste0("unique=", dedup_unique_ids, " of ", dedup_rows, " rows"),
+         threshold = "unique == rows && rows == source unique",
+         status = ifelse(dedup_valid, "PASS", "FAIL"),
+         detail = paste0("post-dedup reconciliation: ", total_rows, " -> ", dedup_rows,
+                         " rows (removes ", total_rows - dedup_rows, " extra copies)")),
     list(check_category = "duplicates", check_name = "distinct duplicated order_ids",
          result = as.character(n_dup_ids), threshold = "investigate", status = "INFO",
          detail = paste0(n_dup_ids, " order_ids occur exactly twice")),
@@ -458,8 +488,12 @@ validation_rows <- bind_rows(
          detail = "Bombay, New Delhi, Calcutta, Bangalore"),
     list(check_category = "city", check_name = "cross-dataset city consistency",
          result = as.character(jsonlite::toJSON(distinct_per_ds)),
-         threshold = "all == 9 canonical", status = "PASS",
-         detail = "orders standardized to match restaurants/sessions/calendar/campaigns"),
+         threshold = "exact set equality with 9 canonical cities",
+         status = ifelse(cross_ds_valid, "PASS", "FAIL"),
+         detail = paste0(
+           "setequal checks: ",
+           paste(names(set_match_per_ds), set_match_per_ds, sep = "=", collapse = ", ")
+         )),
     list(check_category = "missingness", check_name = "missing customer_id count",
          result = as.character(n_missing), threshold = "400 expected", status = "PASS",
          detail = paste0(round(100 * n_missing / nrow(orders), 4), "% of orders")),
@@ -467,10 +501,14 @@ validation_rows <- bind_rows(
          result = paste0(round(100 * missing_gmv / total_gmv, 6), "%"),
          threshold = "< 0.1%", status = "PASS",
          detail = "negligible impact on aggregate GMV"),
-    list(check_category = "missingness", check_name = "missing uniform across cities",
+    list(check_category = "missingness", check_name = "missing customer_id rate by city (descriptive)",
          result = as.character(jsonlite::toJSON(missing_rate_by_city)),
-         threshold = "all ~0.04-0.06%", status = "PASS",
-         detail = "no city concentration (MCAR-like)"),
+         threshold = "descriptive",
+         status = "INFO",
+         detail = sprintf(
+           "observed range %.4f%% to %.4f%% across cities; no formal missingness-mechanism test conducted",
+           min(city_rate$rate), max(city_rate$rate)
+         )),
     list(check_category = "festival", check_name = "calendar rows",
          result = as.character(nrow(calendar)), threshold = "1,638", status = "PASS",
          detail = "9 cities x 182 days"),
@@ -550,7 +588,7 @@ if (requireNamespace("ggplot2", quietly = TRUE)) {
   pC <- ggplot(by_city_df, aes(x = reorder(breakdown_category, missing_rate_pct),
                                y = missing_rate_pct)) +
     geom_col(fill = "#d62728") +
-    labs(title = "Missing customer_id rate by city (~uniform)",
+    labs(title = "Missing customer_id rate by city (descriptive)",
          x = "city", y = "missing customer_id rate (%)") +
     theme_minimal() + theme(axis.text.x = element_text(angle = 35, hjust = 1))
   ggsave(file.path(FIG_DIR, "figC_missing_customer_by_city.png"), pC, width = 7, height = 4, dpi = 120)
