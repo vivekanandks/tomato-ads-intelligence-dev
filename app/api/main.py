@@ -22,6 +22,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
 from app.api.ai_analyst import ask_analyst, get_db_path, load_semantic_layer
+from app.api.nemotron_reasoner import get_public_llm_status
 from scripts.bootstrap_db import verify_database
 
 
@@ -40,6 +41,7 @@ app = FastAPI(
 
 class AskRequest(BaseModel):
     question: str
+    history: list[dict[str, Any]] | None = None
 
 
 @app.get("/health", response_model=None)
@@ -66,7 +68,13 @@ def health() -> dict[str, Any] | JSONResponse:
 @app.post("/api/ask")
 def api_ask(req: AskRequest) -> dict[str, Any]:
     """Exact required hook: POST /api/ask -> {"answer", "value", "sql"}."""
-    return ask_analyst(req.question)
+    return ask_analyst(req.question, history=req.history)
+
+
+@app.get("/api/analyst/status")
+def api_analyst_status() -> dict[str, Any]:
+    """Public configuration status for the AI Analyst (never exposes credentials)."""
+    return get_public_llm_status()
 
 
 @app.get("/api/metrics")
@@ -255,6 +263,29 @@ def dashboard_ads() -> dict[str, Any]:
             GROUP BY 1
             ORDER BY utilization_pct DESC
         """).fetchdf().to_dict(orient="records")
+        spend_recon_row = con.execute("""
+            SELECT
+                COUNT(*) AS total_clicks,
+                ROUND(SUM(cost_inr), 2) AS total_spend_inr,
+                COUNT(*) FILTER (WHERE is_campaign_attributable) AS inflight_clicks,
+                ROUND(SUM(CASE WHEN is_campaign_attributable THEN cost_inr ELSE 0 END), 2) AS inflight_spend_inr,
+                COUNT(*) FILTER (WHERE NOT is_pre_launch AND is_before_campaign_start) AS post_launch_pre_flight_clicks,
+                ROUND(SUM(CASE WHEN NOT is_pre_launch AND is_before_campaign_start THEN cost_inr ELSE 0 END), 2) AS post_launch_pre_flight_spend_inr,
+                COUNT(*) FILTER (WHERE is_pre_launch) AS pre_launch_clicks,
+                ROUND(SUM(CASE WHEN is_pre_launch THEN cost_inr ELSE 0 END), 2) AS pre_launch_spend_inr,
+                COUNT(*) FILTER (WHERE NOT is_campaign_attributable) AS out_of_flight_clicks,
+                ROUND(SUM(CASE WHEN NOT is_campaign_attributable THEN cost_inr ELSE 0 END), 2) AS out_of_flight_spend_inr
+            FROM fct_ad_clicks
+        """).fetchone()
+        coverage_row = con.execute("""
+            SELECT
+                CAST(MIN(date) AS VARCHAR) AS start_date,
+                CAST(MAX(date) AS VARCHAR) AS end_date,
+                COUNT(DISTINCT project_week_number) AS project_weeks,
+                (SELECT COUNT(*) FROM dim_cities) AS cities,
+                (SELECT COUNT(*) FROM dim_restaurants) AS restaurants
+            FROM int_dates
+        """).fetchone()
     finally:
         con.close()
 
@@ -271,6 +302,15 @@ def dashboard_ads() -> dict[str, Any]:
         round(float(m3.get("incremental_roas_ci_high_city", 0)), 4),
     ]
     return {
+        "dataset_coverage": {
+            "start_date": str(coverage_row[0]),
+            "end_date": str(coverage_row[1]),
+            "project_weeks": int(coverage_row[2]),
+            "cities": int(coverage_row[3]),
+            "restaurants": int(coverage_row[4]),
+            "wave_1_launch_date": "2026-06-01",
+            "wave_2_launch_date": "2026-07-27",
+        },
         "kpis": {
             "impressions": int(impressions),
             "clicks": int(clicks),
@@ -298,6 +338,26 @@ def dashboard_ads() -> dict[str, Any]:
                 "inflight_spend_inr": float(budget_overall_row[2]),
                 "total_spend_inr": float(budget_overall_row[3]),
                 "utilization_pct": float(budget_overall_row[4]),
+                "spend_reconciliation": {
+                    "total_clicks": int(spend_recon_row[0]),
+                    "total_spend_inr": float(spend_recon_row[1]),
+                    "inflight_clicks": int(spend_recon_row[2]),
+                    "inflight_spend_inr": float(spend_recon_row[3]),
+                    "post_launch_pre_flight_clicks": int(spend_recon_row[4]),
+                    "post_launch_pre_flight_spend_inr": float(spend_recon_row[5]),
+                    "pre_launch_clicks": int(spend_recon_row[6]),
+                    "pre_launch_spend_inr": float(spend_recon_row[7]),
+                    "out_of_flight_clicks": int(spend_recon_row[8]),
+                    "out_of_flight_spend_inr": float(spend_recon_row[9]),
+                    "explanation": (
+                        "Executive KPI Total Billed Ad Spend sums all deduplicated billed clicks in fct_ad_clicks "
+                        "(804,876 clicks = ₹7,774,394.02). Campaign Budget Utilization measures in-flight campaign "
+                        "spend within [campaign_start_date, campaign_end_date] after city launch "
+                        "(804,508 clicks = ₹7,770,833.48). The ₹3,560.54 difference comprises 332 post-city-launch "
+                        "clicks logged before scheduled campaign_start_date (₹3,222.57) plus 36 pre-city-launch "
+                        "clicks on 29-31 May 2026 (₹337.97, UQ-05)."
+                    ),
+                },
             },
             "by_objective": budget_by_objective,
             "by_city": budget_by_city,
@@ -319,6 +379,16 @@ def dashboard_ads() -> dict[str, Any]:
                 "value": inc_roas_val,
                 "ci_95_restaurant_clustered": ci_rest,
                 "ci_95_city_clustered": ci_city,
+                "primary_ci_95": ci_rest,
+                "primary_ci_method": (
+                    "Restaurant-clustered analytical influence-function 95% CI "
+                    "(N = 1,080 restaurants, SE = ₹218.16/wk; designated primary inference per D-009 & D-016)"
+                ),
+                "sensitivity_ci_95": ci_city,
+                "sensitivity_ci_method": (
+                    "City-clustered 95% CI (G = 9 cities, SE = ₹152.99/wk; wild cluster bootstrap B = 999 "
+                    "SE = ₹155.50/wk; narrower due to negative within-city demeaned covariance across 9 clusters, UQ-02)"
+                ),
                 "numerator_inr": round(float(m3.get("incremental_gmv", 0)), 2),
                 "denominator_inr": float(ad_spend),
                 "treated_restaurants": int(m3.get("treated_restaurants", 411)),
@@ -655,11 +725,17 @@ def index() -> str:
     button { background: #e11d48; color: #fff; border: 0; border-radius: 8px; padding: 10px 16px; font-weight: 600; cursor: pointer; }
     .pill { background: #f3f4f6; color: #374151; border: 1px solid #e5e7eb; border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 500; cursor: pointer; }
     .pill:hover { background: #e5e7eb; }
-    pre { background: #111827; color: #e5e7eb; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 12px; margin-top: 10px; }
+    pre { background: #111827; color: #e5e7eb; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 12px; margin-top: 8px; }
     .badge { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; background: #ecfdf5; color: #065f46; margin-right: 6px; }
     .bar-row { display: flex; align-items: center; gap: 8px; margin: 5px 0; font-size: 12px; }
     .bar-track { flex: 1; background: #f3f4f6; height: 10px; border-radius: 6px; overflow: hidden; }
     .bar-fill { height: 100%; border-radius: 6px; background: #2563eb; }
+    .sub-note { font-size: 11px; color: #6b7280; margin-top: 4px; line-height: 1.35; }
+    .coverage-bar { background: #eef2ff; color: #1e3a8a; border: 1px solid #dbeafe; border-radius: 8px; padding: 7px 12px; font-size: 12px; margin-bottom: 12px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+    .ask-input-zone { background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px 12px; }
+    .ask-answer-zone { background: #ffffff; border: 1px solid #e5e7eb; border-left: 4px solid #2563eb; border-radius: 8px; padding: 12px 14px; margin-top: 12px; display: none; }
+    details.sql-inspector { margin-top: 10px; border-top: 1px solid #e5e7eb; padding-top: 8px; font-size: 12px; color: #374151; }
+    details.sql-inspector summary { cursor: pointer; font-weight: 600; color: #1f2937; }
   </style>
 </head>
 <body>
@@ -671,26 +747,47 @@ def index() -> str:
     </div>
   </header>
   <main>
+    <div id="datasetRangeBar" class="coverage-bar">
+      <span><strong>Observation Window:</strong> 6 Apr – 4 Oct 2026 (<code>2026-04-06</code> to <code>2026-10-04</code>) • 26 Project Weeks • 9 Cities • 1,080 Restaurants</span>
+      <span>Wave 1 Rollout: 1 Jun 2026 (W9) • Wave 2 Rollout: 27 Jul 2026 (W17)</span>
+    </div>
     <div class="grid" id="kpis"></div>
 
     <div class="card" style="margin-bottom:18px;">
-      <h3 style="margin-top:0;margin-bottom:6px;">AI Analyst (Read-Only Text-to-SQL Grounded in Semantic Layer)</h3>
-      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
-        <button class="pill" type="button" onclick="quickAsk('Show CTR by city')">CTR by city</button>
-        <button class="pill" type="button" onclick="quickAsk('What is the causal incremental ROAS of Boost?')">Causal iROAS (CS-DiD)</button>
-        <button class="pill" type="button" onclick="quickAsk('Why did Kolkata GMV drop in week 21?')">Kolkata Week-21 Root Cause</button>
-        <button class="pill" type="button" onclick="quickAsk('What was Boost restaurant AOV before versus after launch?')">Q9 Boost Pre/Post AOV</button>
-        <button class="pill" type="button" onclick="quickAsk('Show cost per click by city')">CPC by city</button>
-        <button class="pill" type="button" onclick="quickAsk('Show GMV by week')">Weekly GMV</button>
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;margin-bottom:6px;">
+        <div>
+          <h3 style="margin:0 0 3px 0;">AI Analyst — Read-Only Semantic Analytics</h3>
+          <div style="font-size:12px;color:#6b7280;">Natural-language question interpretation grounded in governed semantic definitions (<code>semantic/metrics.yml</code>), validated SQL governance, and read-only DuckDB execution.</div>
+        </div>
+        <span id="analystModeBadge" class="badge" style="background:#f3f4f6;color:#374151;">Mode: Deterministic Semantic Engine</span>
       </div>
-      <div class="ask">
-        <input id="q" type="text" onkeydown="if(event.key==='Enter')ask()" placeholder="Ask e.g. Show CTR by city, What is the incremental ROAS?, or Why did Kolkata GMV drop in week 21?" />
-        <button type="button" onclick="ask()">Ask</button>
+      <div class="ask-input-zone">
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;align-items:center;">
+          <button class="pill" type="button" onclick="quickAsk('Show CTR by city')">CTR by city</button>
+          <button class="pill" type="button" onclick="quickAsk('What is the causal incremental ROAS of Boost?')">Causal iROAS (CS-DiD)</button>
+          <button class="pill" type="button" onclick="quickAsk('Why did Kolkata GMV drop in week 21?')">Kolkata Week-21 Root Cause</button>
+          <button class="pill" type="button" onclick="quickAsk('What was Boost restaurant AOV before versus after launch?')">Q9 Boost Pre/Post AOV</button>
+          <button class="pill" type="button" onclick="quickAsk('Show cost per click by city')">CPC by city</button>
+          <button class="pill" type="button" onclick="quickAsk('Show GMV by week')">Weekly GMV</button>
+          <button id="clearCtxBtn" class="pill" type="button" onclick="clearAskContext()" style="display:none;background:#fee2e2;color:#991b1b;border-color:#fecaca;">Clear Follow-up Context</button>
+        </div>
+        <div class="ask" style="margin:4px 0 0 0;">
+          <input id="q" type="text" onkeydown="if(event.key==='Enter')ask()" placeholder="Ask e.g. Show CTR by city, What is the incremental ROAS?, or Why did Kolkata GMV drop in week 21?" />
+          <button type="button" onclick="ask()">Ask</button>
+        </div>
       </div>
-      <div id="ans" style="font-size:14px;margin-top:8px;line-height:1.45;"></div>
-      <div id="askChart" style="display:none;margin-top:12px;"></div>
-      <div id="askTblWrap" style="display:none;margin-top:12px;overflow-x:auto;"><table id="askTbl"></table></div>
-      <pre id="sqlbox" style="display:none;"></pre>
+      <div id="ansPanel" class="ask-answer-zone">
+        <div id="ansProvenance" style="margin-bottom:6px;"></div>
+        <div id="ans" style="font-size:14px;line-height:1.5;"></div>
+        <div id="ansCaveats" style="font-size:12px;color:#4b5563;margin-top:6px;"></div>
+        <div id="askChart" style="display:none;margin-top:12px;"></div>
+        <div id="askTblWrap" style="display:none;margin-top:12px;overflow-x:auto;"><table id="askTbl"></table></div>
+        <details id="sqlDetails" class="sql-inspector" style="display:none;" open>
+          <summary>Validated Read-Only SQL &amp; Methodology Provenance</summary>
+          <div id="sqlMeta" style="font-size:11.5px;color:#6b7280;margin-top:5px;"></div>
+          <pre id="sqlbox" style="display:none;"></pre>
+        </details>
+      </div>
     </div>
 
     <div class="card" style="margin-bottom:18px;">
@@ -746,6 +843,7 @@ def index() -> str:
   <script>
     let allRestOptions = [];
     let cachedAdsData = null;
+    let askHistory = [];
     function esc(s) { return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
     function fmtPct(v) { return v === null || v === undefined ? 'N/A' : (v * 100).toFixed(2) + '%'; }
     function fmtRoas(v) { return v === null || v === undefined ? 'N/A' : v.toFixed(2) + 'x'; }
@@ -772,25 +870,32 @@ def index() -> str:
       const series = cachedAdsData.weekly_trends;
       const vals = series.map(r => Number(r[metric] || 0));
       const maxV = Math.max(...vals, 1e-9);
-      const w = 960, h = 215, padL = 56, padR = 20, padT = 22, padB = 38;
+      const w = 960, h = 225, padL = 70, padR = 20, padT = 28, padB = 38;
       const plotW = w - padL - padR, plotH = h - padT - padB;
       const bw = Math.max(10, (plotW / series.length) - 6);
       const fmt = v => metric === 'ctr' ? (v * 100).toFixed(2) + '%'
                     : metric === 'attributed_roas' ? v.toFixed(2) + 'x'
-                    : v >= 1e6 ? '₹' + (v / 1e6).toFixed(1) + 'M' : '₹' + Math.round(v / 1e3) + 'K';
+                    : v >= 1e6 ? '₹' + (v / 1e6).toFixed(2) + 'M' : (v > 0 ? '₹' + Math.round(v / 1e3) + 'K' : '₹0');
+      const grid = [0, 0.5, 1.0].map(frac => {
+        const gy = padT + plotH * (1 - frac);
+        const gv = maxV * frac;
+        return `<line x1="${padL}" y1="${gy.toFixed(1)}" x2="${w - padR}" y2="${gy.toFixed(1)}" stroke="#e5e7eb" stroke-dasharray="${frac === 0 ? '0' : '3,3'}" stroke-width="1"/>` +
+               `<text x="${padL - 6}" y="${(gy + 3.5).toFixed(1)}" text-anchor="end" font-size="10" fill="#6b7280">${esc(fmt(gv))}</text>`;
+      }).join('');
       const rects = series.map((r, i) => {
         const v = Number(r[metric] || 0);
         const bh = (v / maxV) * plotH;
         const x = padL + i * (plotW / series.length) + 3;
         const y = padT + (plotH - bh);
         const fill = r.week_num === 21 ? '#be123c' : (r.week_num >= 17 ? '#047857' : (r.week_num >= 9 ? '#2563eb' : '#9ca3af'));
-        return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, bh).toFixed(1)}" rx="3" fill="${fill}"><title>W${r.week_num} (${r.week_start}): ${fmt(v)}</title></rect>` +
+        const tip = `W${r.week_num} (${r.week_start} to ${r.week_end}) | ${metric}: ${fmt(v)} | Orders: ${Number(r.delivered_orders || 0).toLocaleString()} | Ad Spend: ₹${Number(r.ad_spend || 0).toLocaleString()}`;
+        return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, bh).toFixed(1)}" rx="3" fill="${fill}"><title>${esc(tip)}</title></rect>` +
                `<text x="${(x + bw/2).toFixed(1)}" y="${h - 16}" text-anchor="middle" font-size="10" fill="#6b7280">W${r.week_num}</text>`;
       }).join('');
       document.getElementById('weeklyTrendChart').innerHTML =
         `<svg role="img" aria-label="Weekly performance trend" viewBox="0 0 ${w} ${h}" style="width:100%;height:auto;">` +
-        `<text x="${padL}" y="14" font-size="11" fill="#6b7280">Max: ${fmt(maxV)} • Grey: Pre-Boost (W1–W8) • Blue: Group 1 Rollout (W9–W16) • Green: Full 9-City Rollout (W17+) • Red: W21 Kolkata Incident</text>` +
-        rects + `</svg>`;
+        `<text x="${padL}" y="15" font-size="11" fill="#6b7280">Peak: ${fmt(maxV)} • Grey: Pre-Boost (W1–W8) • Blue: Wave 1 Cities (W9–W16) • Green: Full 9-City Rollout (W17–W26) • Red: W21 Kolkata Incident</text>` +
+        grid + rects + `</svg>`;
     }
 
     function renderRoasComparison(rc) {
@@ -811,7 +916,7 @@ def index() -> str:
         `<line x1="${sx(ciR[0])}" y1="79" x2="${sx(ciR[1])}" y2="79" stroke="#064e3b" stroke-width="2.5"/>` +
         `<line x1="${sx(ciR[0])}" y1="73" x2="${sx(ciR[0])}" y2="85" stroke="#064e3b" stroke-width="2.5"/>` +
         `<line x1="${sx(ciR[1])}" y1="73" x2="${sx(ciR[1])}" y2="85" stroke="#064e3b" stroke-width="2.5"/>` +
-        `<text x="${sx(ciR[1]) + 8}" y="83" font-size="11.5" font-weight="700" fill="#047857">${caus.value.toFixed(2)}x (95% CI ${ciR[0].toFixed(2)}–${ciR[1].toFixed(2)}x)</text>` +
+        `<text x="${sx(ciR[1]) + 8}" y="83" font-size="11" font-weight="700" fill="#047857">${caus.value.toFixed(2)}x (Primary CI ${ciR[0].toFixed(2)}–${ciR[1].toFixed(2)}x)</text>` +
         `</svg>`;
       document.getElementById('roasComparePanel').innerHTML =
         svg +
@@ -819,12 +924,15 @@ def index() -> str:
         `<span class="badge">Pre-trends Wald p = ${caus.pretrend_gmv_p_value}</span>` +
         `<span class="badge">Placebo (-6w) p = ${caus.placebo_gmv_p_value}</span>` +
         `<span class="badge" style="background:#fef3c7;color:#92400e;">${caus.overstatement_ratio.toFixed(2)}× Attribution Overstatement</span>` +
-        `<div style="margin-top:6px;">City-clustered 95% CI: <strong>[${ciC[0].toFixed(2)}x, ${ciC[1].toFixed(2)}x]</strong> (${caus.treated_restaurants} treated vs ${caus.control_restaurants} never-treated controls; ${caus.treated_post_unit_weeks.toLocaleString()} post-adoption restaurant-weeks; D-010 strict separation).</div></div>`;
+        `<div style="margin-top:6px;"><strong>Primary Inference (D-016):</strong> Restaurant-clustered 95% CI <strong>[${ciR[0].toFixed(2)}x, ${ciR[1].toFixed(2)}x]</strong> (N = 1,080 restaurants; matches Executive KPI card).<br/>` +
+        `<strong>Sensitivity Inference (UQ-02):</strong> City-clustered 95% CI <strong>[${ciC[0].toFixed(2)}x, ${ciC[1].toFixed(2)}x]</strong> (G = 9 cities, wild-bootstrap verified; ${caus.treated_restaurants} treated vs ${caus.control_restaurants} never-treated controls across ${caus.treated_post_unit_weeks.toLocaleString()} post-adoption restaurant-weeks; D-010 strict separation).</div></div>`;
     }
 
     function renderBudgetPanel(bu) {
       if (!bu) return;
       const ov = bu.overall;
+      const sr = ov.spend_reconciliation || {};
+      const outSpend = Number(sr.out_of_flight_spend_inr ?? (ov.total_spend_inr - ov.inflight_spend_inr));
       const objHtml = bu.by_objective.map(o =>
         `<span class="badge" style="background:#eff6ff;color:#1e40af;">${esc(o.objective)}: ${o.utilization_pct.toFixed(2)}% (${o.campaigns} campaigns)</span>`
       ).join('');
@@ -834,7 +942,13 @@ def index() -> str:
         `<span style="width:52px;text-align:right;font-weight:600;">${c.utilization_pct.toFixed(1)}%</span></div>`
       ).join('');
       document.getElementById('budgetPanel').innerHTML =
-        `<div style="font-size:13px;margin-bottom:8px;">In-flight Spend <strong>₹${ov.inflight_spend_inr.toLocaleString()}</strong> of <strong>₹${ov.allocated_budget_inr.toLocaleString()}</strong> scheduled budget (<strong>${ov.utilization_pct.toFixed(2)}%</strong> utilized across ${ov.campaigns} campaigns).</div>` +
+        `<div style="font-size:13px;margin-bottom:6px;"><strong>In-Flight Campaign Spend:</strong> <strong>₹${ov.inflight_spend_inr.toLocaleString()}</strong> of <strong>₹${ov.allocated_budget_inr.toLocaleString()}</strong> scheduled flight budget (<strong>${ov.utilization_pct.toFixed(2)}%</strong> utilized across ${ov.campaigns} campaigns).</div>` +
+        `<div style="font-size:11.5px;color:#4b5563;background:#f9fafb;border:1px solid #e5e7eb;border-radius:6px;padding:6px 8px;margin-bottom:8px;">` +
+        `<strong>Spend Reconciliation vs. Executive KPI:</strong> ₹${ov.inflight_spend_inr.toLocaleString()} in-flight (${Number(sr.inflight_clicks || 804508).toLocaleString()} clicks) + ` +
+        `₹${outSpend.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2})} out-of-flight ` +
+        `(${Number(sr.post_launch_pre_flight_clicks || 332)} pre-campaign-start clicks = ₹${Number(sr.post_launch_pre_flight_spend_inr || 3222.57).toLocaleString()} + ` +
+        `${Number(sr.pre_launch_clicks || 36)} pre-city-launch clicks = ₹${Number(sr.pre_launch_spend_inr || 337.97).toLocaleString()}) = ` +
+        `<strong>₹${ov.total_spend_inr.toLocaleString()}</strong> Total Billed Ad Spend.</div>` +
         `<div style="margin-bottom:8px;">${objHtml}</div>` + cityBars;
     }
 
@@ -952,18 +1066,38 @@ def index() -> str:
     }
 
     async function load() {
+      try {
+        const st = await (await fetch('/api/analyst/status')).json();
+        const badge = document.getElementById('analystModeBadge');
+        if (st && st.llm_enabled) {
+          badge.textContent = 'Mode: Hybrid (Deterministic + Nemotron Governed SQL)';
+          badge.style.background = '#eef2ff';
+          badge.style.color = '#3730a3';
+        } else {
+          badge.textContent = 'Mode: Deterministic Semantic Engine';
+          badge.style.background = '#ecfdf5';
+          badge.style.color = '#065f46';
+        }
+      } catch (_) {}
+
       const ads = await (await fetch('/api/dashboard/ads')).json();
       cachedAdsData = ads;
+      if (ads.dataset_coverage) {
+        const dc = ads.dataset_coverage;
+        document.getElementById('datasetRangeBar').innerHTML =
+          `<span><strong>Observation Window:</strong> ${esc(dc.start_date)} to ${esc(dc.end_date)} • ${dc.project_weeks} Project Weeks • ${dc.cities} Cities • ${dc.restaurants.toLocaleString()} Restaurants</span>` +
+          `<span>Wave 1 Rollout: ${esc(dc.wave_1_launch_date)} (W9) • Wave 2 Rollout: ${esc(dc.wave_2_launch_date)} (W17)</span>`;
+      }
       const k = ads.kpis;
       document.getElementById('kpis').innerHTML = [
-        ['Ad Spend', '₹' + k.ad_spend.toLocaleString()],
-        ['CTR / CPC', (k.ctr*100).toFixed(2) + '% • ₹' + k.cpc.toFixed(2)],
-        ['Budget Utilized', k.budget_utilization_pct.toFixed(1) + '%'],
-        ['Attributed ROAS (Sales)', k.attributed_roas.toFixed(2) + 'x', 'warn'],
-        ['Causal Incremental ROAS', k.incremental_roas.toFixed(2) + 'x (CI ' + k.incremental_roas_ci_95[0].toFixed(2) + '–' + k.incremental_roas_ci_95[1].toFixed(2) + 'x)', 'good'],
-        ['Incremental GMV', '₹' + Math.round(k.incremental_gmv).toLocaleString()],
-        ['Incremental Orders', Math.round(k.incremental_orders).toLocaleString()]
-      ].map(([l,v,c]) => `<div class="card"><div class="label">${l}</div><div class="val ${c||''}">${v}</div></div>`).join('');
+        ['Total Billed Ad Spend', '₹' + k.ad_spend.toLocaleString(), '', `All ${k.clicks.toLocaleString()} billed clicks`],
+        ['CTR / CPC', (k.ctr*100).toFixed(2) + '% • ₹' + k.cpc.toFixed(2), '', 'Served impressions (D-002)'],
+        ['In-Flight Budget Utilized', k.budget_utilization_pct.toFixed(1) + '%', '', '₹7.77M of ₹21.40M flight budget'],
+        ['Attributed ROAS (Sales)', k.attributed_roas.toFixed(2) + 'x', 'warn', '24h last-click descriptive (D-010)'],
+        ['Causal Incremental ROAS', k.incremental_roas.toFixed(2) + 'x (CI ' + k.incremental_roas_ci_95[0].toFixed(2) + '–' + k.incremental_roas_ci_95[1].toFixed(2) + 'x)', 'good', 'Primary restaurant-clustered 95% CI (D-016)'],
+        ['Incremental GMV', '₹' + Math.round(k.incremental_gmv).toLocaleString(), '', 'Callaway–Sant\'Anna DiD'],
+        ['Incremental Orders', Math.round(k.incremental_orders).toLocaleString(), '', '411 treated vs 669 controls']
+      ].map(([l,v,c,sub]) => `<div class="card"><div class="label">${l}</div><div class="val ${c||''}">${v}</div>${sub ? `<div class="sub-note">${sub}</div>` : ''}</div>`).join('');
 
       renderWeeklyTrends();
       renderRoasComparison(ads.roas_comparison);
@@ -981,6 +1115,11 @@ def index() -> str:
       filterRestaurantOptions();
     }
 
+    function clearAskContext() {
+      askHistory = [];
+      document.getElementById('clearCtxBtn').style.display = 'none';
+    }
+
     function quickAsk(text) {
       document.getElementById('q').value = text;
       ask();
@@ -988,11 +1127,62 @@ def index() -> str:
 
     async function ask() {
       const q = document.getElementById('q').value;
-      const res = await (await fetch('/api/ask', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({question:q})})).json();
-      document.getElementById('ans').innerHTML = '<strong>Answer:</strong> ' + res.answer;
+      if (!q || !q.trim()) return;
+      const res = await (await fetch('/api/ask', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({question: q, history: askHistory.slice(-4)})
+      })).json();
+      document.getElementById('ansPanel').style.display = 'block';
+      const isNemotron = String(res.engine || '').startsWith('nemotron');
+      let provHtml = isNemotron
+        ? `<span class="badge" style="background:#eef2ff;color:#3730a3;">Engine: Nemotron-Assisted (Governed Read-Only SQL)</span>`
+        : `<span class="badge" style="background:#ecfdf5;color:#065f46;">Engine: Deterministic Semantic Router</span>`;
+      if (res.fallback_used) {
+        provHtml += `<span class="badge" style="background:#fef3c7;color:#92400e;">Fallback to Deterministic Engine</span>`;
+      }
+      if (res.value !== null && res.value !== undefined) {
+        provHtml += `<span class="badge" style="background:#f3f4f6;color:#1f2937;">Scalar Value: ${esc(res.value)}</span>`;
+      }
+      document.getElementById('ansProvenance').innerHTML = provHtml;
+      document.getElementById('ans').innerHTML = '<strong>Answer:</strong> ' + esc(res.answer);
+
+      const cavParts = [];
+      if (res.plan_summary) cavParts.push(`<strong>Query Plan:</strong> ${esc(res.plan_summary)}`);
+      if (Array.isArray(res.caveats) && res.caveats.length) {
+        cavParts.push(`<strong>Analytical Caveats:</strong> ${res.caveats.map(esc).join(' • ')}`);
+      }
+      document.getElementById('ansCaveats').innerHTML = cavParts.join('<br/>');
+
       renderAskVisuals(res);
+
+      const sqlDetails = document.getElementById('sqlDetails');
+      const sqlMeta = document.getElementById('sqlMeta');
       const sb = document.getElementById('sqlbox');
-      if (res.sql) { sb.style.display = 'block'; sb.textContent = res.sql; } else { sb.style.display = 'none'; }
+      if (res.sql) {
+        sqlDetails.style.display = 'block';
+        sb.style.display = 'block';
+        sb.textContent = res.sql;
+        const metaItems = [
+          `Execution Mode: Read-Only DuckDB`,
+          `Governance: semantic/metrics.yml + sql_guard.py`,
+          isNemotron ? `Model: ${res.model || 'Nemotron'}` : `Router: Deterministic Semantic Templates`
+        ];
+        if (res.latency_ms) metaItems.push(`Latency: ${Math.round(res.latency_ms)} ms`);
+        sqlMeta.textContent = metaItems.join(' • ');
+      } else {
+        sqlDetails.style.display = 'none';
+        sb.style.display = 'none';
+        sb.textContent = '';
+      }
+
+      askHistory.push({
+        question: q.trim(),
+        answer: String(res.answer || '').slice(0, 320),
+        sql: String(res.sql || '').slice(0, 320)
+      });
+      if (askHistory.length > 4) askHistory = askHistory.slice(-4);
+      document.getElementById('clearCtxBtn').style.display = askHistory.length > 0 ? 'inline-block' : 'none';
     }
     load();
   </script>

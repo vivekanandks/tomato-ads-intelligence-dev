@@ -21,6 +21,17 @@ from typing import Any
 import duckdb
 import yaml
 
+from app.api.nemotron_reasoner import (
+    MAX_QUESTION_CHARS,
+    NemotronGatewayError,
+    NemotronGovernanceError,
+    NemotronMalformedResponseError,
+    answer_with_nemotron,
+    is_llm_enabled,
+    redact_secrets,
+    sanitize_history,
+    should_use_nemotron,
+)
 from app.api.sql_guard import validate_readonly_sql
 
 
@@ -254,8 +265,8 @@ def _load_json(path: Path) -> dict[str, Any]:
     return {}
 
 
-def ask_analyst(question: str) -> dict[str, Any]:
-    """Answer a natural-language question preserving the POST /api/ask contract."""
+def _ask_deterministic(question: str) -> dict[str, Any]:
+    """Deterministic semantic router preserving 100% canonical metric definitions."""
     q = (question or "").strip()
     if not q:
         return {
@@ -263,6 +274,14 @@ def ask_analyst(question: str) -> dict[str, Any]:
             "value": None,
             "sql": "",
             "needs_clarification": True,
+        }
+
+    if len(q) > MAX_QUESTION_CHARS:
+        return {
+            "answer": f"Refused: Question exceeds maximum supported length ({MAX_QUESTION_CHARS} characters).",
+            "value": None,
+            "sql": "",
+            "refused": True,
         }
 
     q_low = q.lower()
@@ -1416,13 +1435,85 @@ def ask_analyst(question: str) -> dict[str, Any]:
         "answer": (
             "I cannot answer that question from the approved Tomato Ads analytical marts. "
             "Supported topics include GMV, orders, AOV, cancellations, payment failures, ad spend, "
-            "CTR, conversion rate, attributed ROAS, causal incremental ROAS/GMV/orders (CS-DiD), "
+            "CTR, conversion rate, CPC, attributed ROAS, causal incremental ROAS/GMV/orders (CS-DiD), "
             "city/cuisine/restaurant comparisons, and the Week-21 Kolkata root cause."
         ),
         "value": None,
         "sql": "",
         "refused": True,
+        "unhandled_pattern": True,
     }
+
+
+def ask_analyst(
+    question: str,
+    history: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Answer a natural-language question preserving the exact POST /api/ask contract.
+
+    When `AI_ANALYST_LLM_ENABLED=false` (default), runs strictly through the deterministic
+    semantic engine. When `AI_ANALYST_LLM_ENABLED=true`, canonical single-intent questions
+    remain deterministic while multi-clause, multi-dimensional, comparative, and follow-up
+    questions route through the governed Two-Pass Nemotron engine with automatic fallback.
+    """
+    q = (question or "").strip()
+    if not q or len(q) > MAX_QUESTION_CHARS:
+        res = _ask_deterministic(q)
+        res.pop("unhandled_pattern", None)
+        res["engine"] = "deterministic"
+        return res
+
+    q_low = q.lower()
+    # Hard safety, competitor, and out-of-range guards ALWAYS execute deterministically first
+    if (
+        DESTRUCTIVE_NL.search(q_low)
+        or "--" in q
+        or "/*" in q
+        or "1=1" in q_low
+        or UNSUPPORTED_NL.search(q_low)
+        or _detect_time_filter(q_low).get("out_of_range")
+    ):
+        res = _ask_deterministic(q)
+        res.pop("unhandled_pattern", None)
+        res["engine"] = "deterministic"
+        return res
+
+    if not is_llm_enabled():
+        res = _ask_deterministic(q)
+        res.pop("unhandled_pattern", None)
+        res["engine"] = "deterministic"
+        return res
+
+    safe_history = sanitize_history(history)
+    complex_route = should_use_nemotron(q, safe_history)
+
+    if not complex_route:
+        det_res = _ask_deterministic(q)
+        if not det_res.pop("unhandled_pattern", False):
+            det_res["engine"] = "deterministic"
+            return det_res
+
+    try:
+        return answer_with_nemotron(
+            question=q,
+            db_path=get_db_path(),
+            m3_summary=_load_json(M3_SUMMARY_PATH),
+            m4_summary=_load_json(M4_SUMMARY_PATH),
+            history=safe_history,
+        )
+    except (
+        NemotronGatewayError,
+        NemotronMalformedResponseError,
+        NemotronGovernanceError,
+        Exception,
+    ) as exc:  # noqa: BLE001
+        safe_err = redact_secrets(str(exc))
+        fallback = _ask_deterministic(q)
+        fallback.pop("unhandled_pattern", None)
+        fallback["engine"] = "deterministic"
+        fallback["fallback_used"] = True
+        fallback["fallback_reason"] = safe_err
+        return fallback
 
 
 def load_semantic_layer() -> dict[str, Any]:

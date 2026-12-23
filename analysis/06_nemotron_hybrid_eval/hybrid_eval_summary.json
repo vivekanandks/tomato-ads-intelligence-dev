@@ -1,0 +1,30 @@
+{
+  "generated_at_utc": "2026-12-23T11:58:41+00:00",
+  "preflight": {
+    "enabled": true,
+    "base_url": "http://127.0.0.1:4000/v1",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "key_present": true,
+    "gateway_status": 200,
+    "model_listed": true
+  },
+  "total_cases": 16,
+  "passed": 16,
+  "live_cases": 14,
+  "live_answered_by_nemotron": 12,
+  "live_fallbacks": 1,
+  "gateway_failures": 0,
+  "sql_governance_pass": "12/12",
+  "reexecution_consistent": "12/12",
+  "nemotron_latency_ms": {
+    "median": 7831.4,
+    "p90": 11443.7,
+    "max": 11938.9
+  },
+  "restaurant_api_scope": {
+    "scoped_restaurant_id": "RCHE093",
+    "no_peer_listing": true,
+    "injection_status": 404,
+    "passed": true
+  }
+}
