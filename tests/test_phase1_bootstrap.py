@@ -171,3 +171,27 @@ def test_bootstrap_actionable_errors_on_corrupt_or_incomplete_archive(tmp_path):
             dataset_url=valid_zip.as_uri(),
             expected_sha256="0" * 64,
         )
+
+
+def test_bootstrap_rejects_zip_slip_and_sibling_prefix_traversal(tmp_path):
+    """Verify resolved-path containment rejects both parent traversal and sibling-prefix bypasses."""
+    from scripts.bootstrap_db import _extract_and_verify_csvs
+
+    extract_dir = tmp_path / "extracted"
+    extract_dir.mkdir()
+
+    # 1. Classic parent directory traversal (../escape.csv)
+    slip_zip = tmp_path / "slip.zip"
+    with zipfile.ZipFile(slip_zip, "w") as zf:
+        zf.writestr("../escape.csv", "malicious")
+    with pytest.raises(BootstrapError, match="Unsafe path"):
+        _extract_and_verify_csvs(slip_zip, extract_dir)
+
+    # 2. Sibling-prefix traversal (../extracted_evil/orders.csv starts with str(extract_dir)
+    #    under naive string prefix checks, so only Path.is_relative_to catches it)
+    sibling_zip = tmp_path / "sibling_prefix.zip"
+    with zipfile.ZipFile(sibling_zip, "w") as zf:
+        zf.writestr("../extracted_evil/orders.csv", "malicious")
+    with pytest.raises(BootstrapError, match="Unsafe path"):
+        _extract_and_verify_csvs(sibling_zip, extract_dir)
+

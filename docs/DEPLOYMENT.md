@@ -53,3 +53,11 @@ curl -X POST http://localhost:8000/api/ask \
 - All runtime database connections use `duckdb.connect(..., read_only=True)`.
 - Every AI Analyst SQL query is validated by `app/api/sql_guard.py` (single `SELECT`/`WITH`, 14 allowlisted tables, no SQL comments, no DDL/DML/file-read functions).
 - The Restaurant-Facing Dashboard scopes every SQL query to a single `restaurant_id` (`WHERE restaurant_id = ?`) with no cross-restaurant peer listings; because the public submission link is login-free, this is documented as demonstration-level filtering rather than authenticated production access control.
+
+## Continuous Integration (`.github/workflows/ci.yml`)
+
+GitHub Actions runs automatically on pushes and pull requests to `feature/complete-platform-m2-m8` and `master` on a clean `ubuntu-latest` runner (Python 3.12) with zero local files or developer-specific environment variables:
+1. Installs dependencies from `requirements.txt`.
+2. Runs `python scripts/bootstrap_db.py` twice (first to build and verify `tomato_ads.duckdb`, second to verify idempotent skip).
+3. Stages an ephemeral `./Dataset/` CSV fixture from the official CloudFront archive (verifying its SHA-256 digest `64647657...520e` and deleting the ZIP) so M1 staging/reconciliation tests in `tests/conftest.py` and `tests/test_reconciliation.py` can validate deduplication and source-to-mart reconciliation directly against source CSVs.
+4. Executes `pytest -v` (complete test suite) and `python analysis/05_ai_analyst_eval/run_evaluation.py` (M6 multi-criteria AI Analyst evaluation).

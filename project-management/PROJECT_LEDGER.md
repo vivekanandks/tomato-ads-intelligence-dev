@@ -4,7 +4,7 @@
 **Last updated:** 23 December 2026
 **Git status:** Branch `feature/complete-platform-m2-m8` (self-sufficient Docker image + Phases 1–5 rubric gap closure validated; 223/223 pytest + 30/30 eval passing)
 **Remote:** https://github.com/vivekanandks/tomato-ads-intelligence-dev.git (private)
-**Last commit hash:** 9992253 (baseline 486ff04; master at 3604279)
+**Last commit hash:** 7a42e5e (baseline 486ff04; master at 3604279)
 
 ---
 

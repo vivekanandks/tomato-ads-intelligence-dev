@@ -53,3 +53,35 @@ def test_readme_and_pytest_ini_complete():
         "bootstrap_db.py",
     ):
         assert required_section in readme
+
+
+def test_ci_workflow_walkthrough_notes_and_expanded_m6_report():
+    import yaml
+
+    ci_path = REPO_ROOT / ".github" / "workflows" / "ci.yml"
+    assert ci_path.exists()
+    ci_cfg = yaml.safe_load(ci_path.read_text(encoding="utf-8"))
+    assert ci_cfg["jobs"]["verify"]["runs-on"] == "ubuntu-latest"
+    steps_blob = "\n".join(str(s.get("run", "")) for s in ci_cfg["jobs"]["verify"]["steps"])
+    assert "bootstrap_db.py" in steps_blob
+    assert "pytest" in steps_blob
+    assert "run_evaluation.py" in steps_blob
+
+    walkthrough = (REPO_ROOT / "docs" / "WALKTHROUGH_NOTES.md").read_text(encoding="utf-8")
+    for topic in ("Callaway", "Week-21", "Correlation vs. Causation", "AI Analyst Failure Case"):
+        assert topic in walkthrough
+
+    m6_report = (REPO_ROOT / "analysis" / "05_ai_analyst_eval" / "M6_AI_Analyst_Eval_Report.md").read_text(
+        encoding="utf-8"
+    )
+    for dim in (
+        "Numerical Accuracy",
+        "SQL Execution & Read-Only Guard",
+        "Semantic-Layer Adherence",
+        "Grain & Filter Accuracy",
+        "Ambiguity Handling",
+        "Adversarial & Out-of-Scope Safety",
+        "Chart & Table Suitability",
+    ):
+        assert dim in m6_report
+

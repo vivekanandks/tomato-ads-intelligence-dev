@@ -214,7 +214,7 @@ def _extract_and_verify_csvs(zip_path: Path, extract_root: Path) -> Path:
         root_resolved = extract_root.resolve()
         for member in zf.infolist():
             target_path = (extract_root / member.filename).resolve()
-            if not str(target_path).startswith(str(root_resolved)):
+            if not target_path.is_relative_to(root_resolved):
                 raise BootstrapError(f"Unsafe path '{member.filename}' rejected during ZIP extraction.")
         zf.extractall(extract_root)
 

@@ -1,0 +1,58 @@
+name: Tomato Ads Intelligence CI
+
+on:
+  push:
+    branches:
+      - feature/complete-platform-m2-m8
+      - master
+  pull_request:
+    branches:
+      - feature/complete-platform-m2-m8
+      - master
+  workflow_dispatch:
+
+jobs:
+  verify:
+    name: Bootstrap, Pytest & M6 AI Analyst Evaluation
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: "requirements.txt"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Bootstrap DuckDB via documented project procedure
+        run: |
+          python scripts/bootstrap_db.py
+          # Verify idempotency: existing valid database must skip rebuild
+          python scripts/bootstrap_db.py
+
+      - name: Prepare ephemeral Dataset/ CSV fixture for M1 staging & reconciliation tests
+        # Note: tests/conftest.py and tests/test_reconciliation.py validate staging
+        # deduplication and source-to-mart reconciliation directly against ./Dataset/*.csv.
+        # Because Dataset/ is gitignored, CI fetches the official archive transiently,
+        # verifies its SHA-256 digest, extracts into ./Dataset/, and removes the ZIP.
+        run: |
+          curl -fsSL -o tomato_ads_v1.zip \
+            "https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832535136-tomato_ads_v1.zip"
+          echo "64647657e72c85864ff12d0c97c4c4aed2d914c246ba5d445dc35df0cbef520e  tomato_ads_v1.zip" | sha256sum -c -
+          mkdir -p Dataset
+          unzip -q tomato_ads_v1.zip -d Dataset
+          rm -f tomato_ads_v1.zip
+
+      - name: Run complete pytest suite
+        run: pytest -v
+
+      - name: Run M6 AI Analyst evaluation suite
+        run: python analysis/05_ai_analyst_eval/run_evaluation.py
