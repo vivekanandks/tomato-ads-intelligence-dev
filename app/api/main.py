@@ -1785,7 +1785,7 @@ function resetDefaults(){
 function renderKPIs(k){
   $('optKpis').innerHTML =
     '<div class="card" style="background:#f9fafb;"><div class="label">Total Available Budget</div><div class="val">' + fmtInr(k.total_available_budget) + '</div></div>'
-    + '<div class="card" style="background:#f9fafb;"><div class="label">Current Allocation</div><div class="val">' + fmtInr(k.current_allocation) + '</div></div>'
+    + '<div class="card" style="background:#f9fafb;"><div class="label">Current Allocation</div><div class="val">' + fmtInr(k.current_allocation) + '</div><div class="sub-note" style="font-size:10px;">scheduled flight budget (daily x days), not actual spend</div></div>'
     + '<div class="card" style="background:#f9fafb;"><div class="label">Proposed Allocation</div><div class="val">' + fmtInr(k.proposed_allocation) + '</div></div>'
     + '<div class="card" style="background:#f9fafb;"><div class="label">Est. Incremental GMV (Current)</div><div class="val">' + fmtInr(k.est_incremental_gmv_current) + '</div></div>'
     + '<div class="card" style="background:#f9fafb;"><div class="label">Est. Incremental GMV (Proposed)</div><div class="val">' + fmtInr(k.est_incremental_gmv_proposed) + '</div></div>'

@@ -92,7 +92,13 @@ def test_scenario_comparison():
 
 
 def test_city_filter_scopes_campaigns():
-    res = optimizer.run_optimization(total_budget=TOTAL_BUDGET, city="Pune")
+    base = optimizer.fetch_campaign_baseline(city="Pune")
+    total = float(base["allocated_budget"].sum())
+    # min_allocation=0 keeps every current allocation within [lo, hi], so the
+    # sum of current allocations is feasible for the filtered campaign set.
+    res = optimizer.run_optimization(
+        total_budget=total, min_allocation=0.0, city="Pune"
+    )
     assert res["city"] == "Pune"
     for row in res["allocation_table"]:
         assert row["city"] == "Pune"
@@ -108,3 +114,74 @@ def test_no_fabricated_campaign_level_causal_returns():
     # Uncertainty band is propagated from the portfolio iROAS 95% CI.
     lo, hi = res["kpis"]["est_incremental_gmv_ci_low"], res["kpis"]["est_incremental_gmv_ci_high"]
     assert lo < res["kpis"]["est_incremental_gmv_proposed"] < hi
+
+
+def _feasible_window():
+    """Return (baseline, lo_sum, hi_sum) for the full campaign set at defaults."""
+    base = _baseline()
+    lo, hi = optimizer._feasibility_bounds(
+        base,
+        optimizer.DEFAULT_MAX_INCREASE_PCT,
+        optimizer.DEFAULT_MAX_DECREASE_PCT,
+        optimizer.DEFAULT_MIN_ALLOCATION,
+    )
+    return base, float(lo.sum()), float(hi.sum())
+
+
+def test_budget_below_min_feasible():
+    _, lo_sum, _ = _feasible_window()
+    with pytest.raises(ValueError, match="minimum feasible"):
+        optimizer.run_optimization(total_budget=lo_sum - 1.0)
+
+
+def test_budget_above_max_feasible():
+    _, _, hi_sum = _feasible_window()
+    with pytest.raises(ValueError, match="maximum feasible"):
+        optimizer.run_optimization(total_budget=hi_sum + 1.0)
+
+
+def test_exactly_min_feasible_budget():
+    base, lo_sum, _ = _feasible_window()
+    res = optimizer.run_optimization(
+        total_budget=lo_sum, min_allocation=optimizer.DEFAULT_MIN_ALLOCATION
+    )
+    k = res["kpis"]
+    assert abs(k["proposed_allocation"] - lo_sum) < optimizer.RECONCILIATION_TOLERANCE
+    assert abs(k["proposed_allocation"] - k["total_available_budget"]) < 1.0
+
+
+def test_exactly_max_feasible_budget():
+    _, _, hi_sum = _feasible_window()
+    res = optimizer.run_optimization(total_budget=hi_sum)
+    k = res["kpis"]
+    assert abs(k["proposed_allocation"] - hi_sum) < optimizer.RECONCILIATION_TOLERANCE
+
+
+def test_feasible_intermediate_budget():
+    _, lo_sum, hi_sum = _feasible_window()
+    total = 0.5 * (lo_sum + hi_sum)
+    res = optimizer.run_optimization(total_budget=total)
+    k = res["kpis"]
+    assert abs(k["proposed_allocation"] - total) < optimizer.RECONCILIATION_TOLERANCE
+
+
+def test_budget_reconciliation_within_tolerance_all_objectives():
+    base, lo_sum, hi_sum = _feasible_window()
+    total = 0.5 * (lo_sum + hi_sum)
+    for obj in optimizer.OBJECTIVES:
+        res = optimizer.run_optimization(total_budget=total, objective=obj)
+        k = res["kpis"]
+        assert abs(k["proposed_allocation"] - total) < optimizer.RECONCILIATION_TOLERANCE
+
+
+def test_campaign_min_max_constraints_at_feasible_budget():
+    _, lo_sum, hi_sum = _feasible_window()
+    total = 0.5 * (lo_sum + hi_sum)
+    base = _baseline()
+    cur = dict(zip(base["campaign_id"], base["allocated_budget"]))
+    res = optimizer.run_optimization(total_budget=total)
+    for row in res["allocation_table"]:
+        cb = cur[row["campaign_id"]]
+        lo_i = max(optimizer.DEFAULT_MIN_ALLOCATION, cb * 0.5)
+        hi_i = cb * 1.5
+        assert lo_i - 1e-6 <= row["recommended_budget"] <= hi_i + 1e-6

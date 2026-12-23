@@ -238,19 +238,31 @@ def bootstrap_prediction_intervals(
     n_boot: int = 2000,
     seed: int = RANDOM_SEED,
 ) -> dict[str, np.ndarray]:
-    """Residual-bootstrap prediction intervals.
+    """Sequential residual-bootstrap prediction intervals.
 
     Point forecasts come from the fitted state (deterministic). For each
-    bootstrap replicate and horizon step we simulate the next value as the
-    point forecast plus a resampled, *centred* in-sample residual, updating
-    the smoothing state as the path unfolds (so uncertainty accumulates across
-    the horizon). Centring the residuals keeps the bootstrap distribution
-    anchored on the deterministic point forecast, so the reported point value
-    lies inside the intervals.
+    bootstrap replicate, a forecast path is simulated step-by-step across the
+    full horizon: at each step the next value is the model's one-step-ahead
+    forecast from the *current* state plus a resampled, centred in-sample
+    residual, and that simulated observation is then fed back into the model
+    state (level/trend/last-value) before the next step. This propagates
+    uncertainty so that interval width grows with the forecast horizon for
+    stateful models (naive, drift, SES, Holt).
+
+    Residuals are centred (mean subtracted) so the bootstrap is anchored on
+    the deterministic point forecast. Because these are *empirical percentile*
+    intervals, the point forecast is **not guaranteed** to lie between lo80
+    and hi80 — in particular with skewed residuals or a short estimation
+    sample. The point forecast is therefore reported separately and is never
+    artificially forced inside the intervals. The guaranteed ordering is:
+
+        lo95 (2.5th pct) <= lo80 (10th pct) <= hi80 (90th pct) <= hi95 (97.5th pct)
+
+    These are prediction intervals for future *actual values*, not confidence
+    intervals for the mean, and they describe uncertainty rather than
+    guaranteeing coverage.
 
     Returns 80% and 95% pointwise percentile intervals plus the raw paths.
-    These are prediction intervals for future *actual values*, not confidence
-    intervals for the mean.
     """
     rng = np.random.default_rng(seed)
     residuals = state.residuals[~np.isnan(state.residuals)]
@@ -260,12 +272,47 @@ def bootstrap_prediction_intervals(
     residuals = residuals - float(np.mean(residuals))
     n = len(residuals)
     paths = np.zeros((n_boot, horizon), dtype=float)
-    point = forecast_from_state(state, horizon)
 
     for b in range(n_boot):
+        # Initialise state from the fitted end-of-sample state.
+        level = state.level
+        trend = state.trend
+        last_observed = float(y[-1]) if y.size else float(state.level)
         for h in range(horizon):
+            # One-step-ahead forecast from the current (propagated) state.
+            if state.model == "naive":
+                yhat = last_observed
+            elif state.model == "ses":
+                yhat = level
+            elif state.model == "holt":
+                yhat = level + trend
+            elif state.model == "drift":
+                # Deterministic drift added to the last (simulated) value.
+                yhat = level + state.trend
+            else:
+                yhat = float(state.level)
+            # Simulate the next observation by adding a centred residual.
             e = float(residuals[rng.integers(0, n)])
-            paths[b, h] = point[h] + e
+            y_sim = yhat + e
+            paths[b, h] = y_sim
+            # Propagate the simulated observation into model state so that
+            # uncertainty accumulates across the horizon.
+            if state.model == "naive":
+                last_observed = y_sim
+            elif state.model == "ses":
+                alpha = float(state.params.get("alpha", 0.3))
+                level = alpha * y_sim + (1.0 - alpha) * level
+            elif state.model == "holt":
+                alpha = float(state.params.get("alpha", 0.3))
+                beta = float(state.params.get("beta", 0.1))
+                prev_level = level
+                level = alpha * y_sim + (1.0 - alpha) * (level + trend)
+                trend = beta * (level - prev_level) + (1.0 - beta) * trend
+            elif state.model == "drift":
+                # Random-walk-with-drift: next step's base is this step's
+                # simulated value; drift is re-added each step.
+                level = y_sim
+
     lo80 = np.percentile(paths, 10.0, axis=0)
     hi80 = np.percentile(paths, 90.0, axis=0)
     lo95 = np.percentile(paths, 2.5, axis=0)
@@ -522,9 +569,13 @@ def run_forecast(
         "historical": historical,
         "forecast": forecast_rows,
         "prediction_intervals": {
-            "note": "Pointwise residual-bootstrap prediction intervals (80% and 95%). "
-                    "Prediction intervals quantify uncertainty in future actual values; "
-                    "they are not confidence intervals for the mean.",
+            "note": "Pointwise sequential residual-bootstrap prediction intervals (80% and 95%). "
+                    "Simulated observations are propagated through model state so uncertainty "
+                    "accumulates across the horizon. Prediction intervals quantify uncertainty in "
+                    "future actual values; they are not confidence intervals for the mean. The "
+                    "point forecast is reported separately and is not guaranteed to lie inside the "
+                    "empirical percentile intervals (skewed residuals or a short estimation sample "
+                    "can place it outside); the guaranteed ordering is lo95 <= lo80 <= hi80 <= hi95."
         },
         "interpretation": interpretation,
     }

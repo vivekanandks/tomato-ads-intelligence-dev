@@ -43,6 +43,9 @@ DEFAULT_RESPONSE_ALPHA = 0.5  # square-root diminishing returns (illustrative)
 DEFAULT_MAX_INCREASE_PCT = 0.50  # +50% per campaign
 DEFAULT_MAX_DECREASE_PCT = 0.50  # -50% per campaign
 DEFAULT_MIN_ALLOCATION = 1000.0  # minimum absolute allocation per campaign (INR)
+# Numerical tolerance (INR) within which the proposed allocation must reconcile
+# to the requested total budget.
+RECONCILIATION_TOLERANCE = 1.0
 
 OBJECTIVES = [
     "maximize_incremental_gmv",
@@ -225,6 +228,28 @@ def _reconcile_budget(
     return alloc
 
 
+def _feasibility_bounds(
+    baseline: pd.DataFrame,
+    max_inc: float,
+    max_dec: float,
+    min_alloc: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Per-campaign lower/upper allocation bounds.
+
+    lower_i = max(min_alloc, current_i * (1 - max_dec))
+    upper_i = current_i * (1 + max_inc)
+
+    where current_i = daily_budget_inr x campaign_duration_days (the scheduled
+    flight-budget proxy, not actual historical spend). These bounds are
+    objective-independent: the same feasible budget window applies to every
+    optimisation objective.
+    """
+    current = baseline["allocated_budget"].to_numpy(dtype=float)
+    lo = np.maximum(min_alloc, current * (1.0 - max_dec))
+    hi = current * (1.0 + max_inc)
+    return lo, hi
+
+
 def _water_filling_alloc(
     k: np.ndarray,
     current: np.ndarray,
@@ -256,8 +281,11 @@ def _water_filling_alloc(
             f"allocations {lo_sum:,.2f}."
         )
     if total > hi_sum + 1e-6:
-        # Cannot deploy full budget under per-campaign caps; allocate caps.
-        return hi.copy()
+        raise ValueError(
+            f"Total budget {total:,.2f} exceeds the maximum feasible "
+            f"allocation {hi_sum:,.2f} under the per-campaign caps "
+            f"(min allocation per campaign cannot be satisfied within caps)."
+        )
 
     # Bracket the multiplier: low lam -> high allocation, high lam -> low alloc.
     lam_lo, lam_hi = 1e-12, 1e12
@@ -302,8 +330,19 @@ def _objective_alloc(
     k = g_attrib * delta * (spend_ref ** (-alpha))
     k = np.where(np.isfinite(k), k, 0.0)
 
-    lo = np.maximum(min_alloc, current * (1.0 - max_dec))
-    hi = current * (1.0 + max_inc)
+    lo, hi = _feasibility_bounds(baseline, max_inc, max_dec, min_alloc)
+    lo_sum = float(lo.sum())
+    hi_sum = float(hi.sum())
+    if total_budget < lo_sum - 1e-6:
+        raise ValueError(
+            f"Total budget {total_budget:,.2f} is below the minimum feasible "
+            f"budget {lo_sum:,.2f} (sum of per-campaign minimum allocations)."
+        )
+    if total_budget > hi_sum + 1e-6:
+        raise ValueError(
+            f"Total budget {total_budget:,.2f} exceeds the maximum feasible "
+            f"budget {hi_sum:,.2f} under the per-campaign maximum allocations."
+        )
 
     if objective == "maximize_incremental_gmv":
         alloc = _water_filling_alloc(k, current, lo, hi, total_budget, alpha)
@@ -413,6 +452,14 @@ def run_optimization(
 
     total_current = float(result["allocated_budget"].sum())
     total_proposed = float(result["recommended_budget"].sum())
+    # Verify the allocation reconciles to the requested budget within tolerance.
+    # Feasibility is enforced in _objective_alloc, so this is a defensive check.
+    if abs(total_proposed - total_budget) > RECONCILIATION_TOLERANCE:
+        raise ValueError(
+            f"Allocation reconciliation failed: proposed {total_proposed:,.2f} "
+            f"differs from requested {total_budget:,.2f} by more than "
+            f"{RECONCILIATION_TOLERANCE} INR."
+        )
     inc_gmv_now = float(result["est_incremental_gmv_now"].sum())
     inc_gmv_prop = float(result["est_incremental_gmv"].sum())
     inc_roas_prop = inc_gmv_prop / total_proposed if total_proposed > 0 else 0.0
@@ -547,6 +594,10 @@ def run_optimization(
         "kpis": {
             "total_available_budget": round(total_budget, 2),
             "current_allocation": round(total_current, 2),
+            "current_allocation_basis": (
+                "scheduled_flight_budget_proxy = daily_budget_inr x "
+                "campaign_duration_days (not actual historical spend)"
+            ),
             "proposed_allocation": round(total_proposed, 2),
             "est_incremental_gmv_current": round(inc_gmv_now, 2),
             "est_incremental_gmv_proposed": round(inc_gmv_prop, 2),

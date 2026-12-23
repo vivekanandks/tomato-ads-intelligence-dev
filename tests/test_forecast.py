@@ -13,6 +13,8 @@ Covers:
 
 from __future__ import annotations
 
+import numpy as np
+import pandas as pd
 import pytest
 
 from app.api import forecast
@@ -46,9 +48,58 @@ def test_forecast_horizon():
 
 
 def test_prediction_interval_ordering():
+    # Empirical percentile intervals guarantee the percentile ordering
+    # (2.5th <= 10th <= 90th <= 97.5th). The point forecast is reported
+    # separately and is NOT guaranteed to lie between lo80 and hi80, so it is
+    # not asserted inside the intervals.
     fc = forecast.run_forecast(target="gmv", horizon=8, model="holt", n_bootstrap=300)
     for row in fc["forecast"]:
-        assert row["lo95"] <= row["lo80"] <= row["value"] <= row["hi80"] <= row["hi95"]
+        assert row["lo95"] <= row["lo80"] <= row["hi80"] <= row["hi95"]
+
+
+def test_prediction_interval_width_grows_with_horizon():
+    # For a stateful random-walk-type model (naive), simulated uncertainty
+    # accumulates across the horizon, so the interval at the final step is
+    # wider than at the first step (growth is in expectation; checked against
+    # a large bootstrap sample to limit sampling noise).
+    fc = forecast.run_forecast(target="gmv", horizon=8, model="naive", n_bootstrap=2000)
+    widths = [row["hi80"] - row["lo80"] for row in fc["forecast"]]
+    assert widths[-1] > widths[0]
+
+
+def test_constant_series_prediction_intervals():
+    # A constant series has zero residuals; all bootstrap paths collapse to
+    # the constant value and intervals degenerate to that value.
+    import numpy as np
+
+    y = pd.Series(np.full(26, 100.0), index=range(1, 27), name="gmv")
+    state = forecast.fit_model(y.to_numpy(dtype=float), "naive")
+    pi = forecast.bootstrap_prediction_intervals(
+        y.to_numpy(dtype=float), state, horizon=4, n_boot=200
+    )
+    for h in range(4):
+        assert pi["lo95"][h] == pi["lo80"][h] == pi["hi80"][h] == pi["hi95"][h] == 100.0
+
+
+def test_insufficient_residuals_edge_case():
+    # residuals array empty after NaN drop is handled by falling back to [0.0].
+    import numpy as np
+
+    y = pd.Series(np.full(26, 50.0), index=range(1, 27), name="gmv")
+    state = forecast.fit_model(y.to_numpy(dtype=float), "ses")
+    pi = forecast.bootstrap_prediction_intervals(
+        y.to_numpy(dtype=float), state, horizon=4, n_boot=100
+    )
+    assert pi["lo95"][0] == pi["hi95"][0] == 50.0
+
+
+def test_sequential_state_propagation_affects_intervals():
+    # Sequential bootstrap paths differ from independent residuals-per-step;
+    # confirm the function runs end-to-end and produces finite intervals.
+    fc = forecast.run_forecast(target="gmv", horizon=8, model="drift", n_bootstrap=300)
+    for row in fc["forecast"]:
+        assert np.isfinite(row["lo80"]) and np.isfinite(row["hi80"])
+        assert np.isfinite(row["lo95"]) and np.isfinite(row["hi95"])
 
 
 def test_reproducibility():
