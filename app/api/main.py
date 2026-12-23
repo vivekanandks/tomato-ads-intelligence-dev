@@ -733,7 +733,15 @@ def index() -> str:
     .sub-note { font-size: 11px; color: #6b7280; margin-top: 4px; line-height: 1.35; }
     .coverage-bar { background: #eef2ff; color: #1e3a8a; border: 1px solid #dbeafe; border-radius: 8px; padding: 7px 12px; font-size: 12px; margin-bottom: 12px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
     .ask-input-zone { background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px 12px; }
-    .ask-answer-zone { background: #ffffff; border: 1px solid #e5e7eb; border-left: 4px solid #2563eb; border-radius: 8px; padding: 12px 14px; margin-top: 12px; display: none; }
+    .ask-answer-zone { background: #f8fafc; border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px 14px; margin-top: 12px; display: none; }
+    .conv-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid #e5e7eb; font-size: 12px; color: #4b5563; }
+    .conv-exchange { background: #ffffff; border: 1px solid #e5e7eb; border-left: 4px solid #2563eb; border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
+    .conv-exchange.is-followup { border-left-color: #7c3aed; }
+    .conv-q { font-size: 13px; color: #111827; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 6px; padding: 7px 10px; margin-bottom: 8px; }
+    .followup-zone { background: #f9fafb; border: 1px dashed #cbd5e1; border-radius: 8px; padding: 10px 12px; margin-top: 10px; display: none; }
+    .loading-bar { display: none; margin-top: 10px; padding: 9px 12px; border-radius: 8px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; font-size: 13px; font-weight: 500; }
+    .error-bar { display: none; margin-top: 10px; padding: 9px 12px; border-radius: 8px; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; font-size: 13px; }
+    button:disabled, input:disabled { opacity: 0.58; cursor: not-allowed; }
     details.sql-inspector { margin-top: 10px; border-top: 1px solid #e5e7eb; padding-top: 8px; font-size: 12px; color: #374151; }
     details.sql-inspector summary { cursor: pointer; font-weight: 600; color: #1f2937; }
   </style>
@@ -763,30 +771,45 @@ def index() -> str:
       </div>
       <div class="ask-input-zone">
         <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;align-items:center;">
-          <button class="pill" type="button" onclick="quickAsk('Show CTR by city')">CTR by city</button>
-          <button class="pill" type="button" onclick="quickAsk('What is the causal incremental ROAS of Boost?')">Causal iROAS (CS-DiD)</button>
-          <button class="pill" type="button" onclick="quickAsk('Why did Kolkata GMV drop in week 21?')">Kolkata Week-21 Root Cause</button>
-          <button class="pill" type="button" onclick="quickAsk('What was Boost restaurant AOV before versus after launch?')">Q9 Boost Pre/Post AOV</button>
-          <button class="pill" type="button" onclick="quickAsk('Show cost per click by city')">CPC by city</button>
-          <button class="pill" type="button" onclick="quickAsk('Show GMV by week')">Weekly GMV</button>
-          <button id="clearCtxBtn" class="pill" type="button" onclick="clearAskContext()" style="display:none;background:#fee2e2;color:#991b1b;border-color:#fecaca;">Clear Follow-up Context</button>
+          <button class="pill ask-quick-pill" type="button" onclick="quickAsk('Show CTR by city')">CTR by city</button>
+          <button class="pill ask-quick-pill" type="button" onclick="quickAsk('What is the causal incremental ROAS of Boost?')">Causal iROAS (CS-DiD)</button>
+          <button class="pill ask-quick-pill" type="button" onclick="quickAsk('Why did Kolkata GMV drop in week 21?')">Kolkata Week-21 Root Cause</button>
+          <button class="pill ask-quick-pill" type="button" onclick="quickAsk('What was Boost restaurant AOV before versus after launch?')">Q9 Boost Pre/Post AOV</button>
+          <button class="pill ask-quick-pill" type="button" onclick="quickAsk('Show cost per click by city')">CPC by city</button>
+          <button class="pill ask-quick-pill" type="button" onclick="quickAsk('Show GMV by week')">Weekly GMV</button>
+          <button id="clearConvTopBtn" class="pill" type="button" onclick="clearConversation()" style="display:none;background:#fee2e2;color:#991b1b;border-color:#fecaca;">Clear conversation</button>
         </div>
         <div class="ask" style="margin:4px 0 0 0;">
-          <input id="q" type="text" onkeydown="if(event.key==='Enter')ask()" placeholder="Ask e.g. Show CTR by city, What is the incremental ROAS?, or Why did Kolkata GMV drop in week 21?" />
-          <button type="button" onclick="ask()">Ask</button>
+          <input id="q" type="text" maxlength="1000" onkeydown="if(event.key==='Enter')ask()" placeholder="Ask an initial question e.g. Show CTR by city, What is the incremental ROAS?, or Why did Kolkata GMV drop in week 21?" />
+          <button id="askSubmitBtn" type="button" onclick="ask()">Ask</button>
         </div>
       </div>
+      <div id="askLoading" class="loading-bar" role="status" aria-live="polite">Analyzing question against governed read-only semantic layer…</div>
+      <div id="askError" class="error-bar" role="alert"></div>
       <div id="ansPanel" class="ask-answer-zone">
-        <div id="ansProvenance" style="margin-bottom:6px;"></div>
-        <div id="ans" style="font-size:14px;line-height:1.5;"></div>
-        <div id="ansCaveats" style="font-size:12px;color:#4b5563;margin-top:6px;"></div>
-        <div id="askChart" style="display:none;margin-top:12px;"></div>
-        <div id="askTblWrap" style="display:none;margin-top:12px;overflow-x:auto;"><table id="askTbl"></table></div>
-        <details id="sqlDetails" class="sql-inspector" style="display:none;" open>
-          <summary>Validated Read-Only SQL &amp; Methodology Provenance</summary>
-          <div id="sqlMeta" style="font-size:11.5px;color:#6b7280;margin-top:5px;"></div>
-          <pre id="sqlbox" style="display:none;"></pre>
-        </details>
+        <div class="conv-header">
+          <span id="convContextInfo"><strong>Session Conversation</strong> (in-memory only • cleared on refresh • up to 4 most recent turns sent as context)</span>
+          <button id="clearConvBtn" class="pill" type="button" onclick="clearConversation()" style="background:#fee2e2;color:#991b1b;border-color:#fecaca;font-weight:600;">Clear conversation</button>
+        </div>
+        <div id="conversationThread">
+          <div id="ansProvenance" style="margin-bottom:6px;"></div>
+          <div id="ans" style="font-size:14px;line-height:1.5;"></div>
+          <div id="ansCaveats" style="font-size:12px;color:#4b5563;margin-top:6px;"></div>
+          <div id="askChart" style="display:none;margin-top:12px;"></div>
+          <div id="askTblWrap" style="display:none;margin-top:12px;overflow-x:auto;"><table id="askTbl"></table></div>
+          <details id="sqlDetails" class="sql-inspector" style="display:none;" open>
+            <summary>Validated Read-Only SQL &amp; Methodology Provenance</summary>
+            <div id="sqlMeta" style="font-size:11.5px;color:#6b7280;margin-top:5px;"></div>
+            <pre id="sqlbox" style="display:none;"></pre>
+          </details>
+        </div>
+        <div id="followUpZone" class="followup-zone">
+          <div class="label" style="margin-bottom:5px;">Follow-up Question (uses up to 4 recent turns • retains earlier exchanges above)</div>
+          <div class="ask" style="margin:0;">
+            <input id="followUpInput" type="text" maxlength="1000" onkeydown="if(event.key==='Enter')askFollowUp()" placeholder="Ask a follow-up question e.g. And what about week 21?, Compare that with Mumbai, or Filter to Android UPI…" />
+            <button id="followUpBtn" type="button" onclick="askFollowUp()" style="background:#4f46e5;">Ask Follow-up</button>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -843,7 +866,12 @@ def index() -> str:
   <script>
     let allRestOptions = [];
     let cachedAdsData = null;
-    let askHistory = [];
+    // Session-only in-memory conversation state (never written to web storage, cookies, or backend sessions)
+    const MAX_HISTORY_TURNS = 4;
+    const MAX_HISTORY_CHARS = 350;
+    const MAX_QUESTION_CHARS = 1000;
+    let conversationExchanges = [];
+    let isAskPending = false;
     function esc(s) { return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
     function fmtPct(v) { return v === null || v === undefined ? 'N/A' : (v * 100).toFixed(2) + '%'; }
     function fmtRoas(v) { return v === null || v === undefined ? 'N/A' : v.toFixed(2) + 'x'; }
@@ -966,22 +994,15 @@ def index() -> str:
         `<div><strong>Exact LMDI Decomposition</strong><ul style="margin:4px 0 0 18px;padding:0;">${factorList}</ul></div></div>`;
     }
 
-    function renderAskVisuals(res) {
-      const chartBox = document.getElementById('askChart');
-      const tblWrap = document.getElementById('askTblWrap');
-      const tbl = document.getElementById('askTbl');
-      chartBox.style.display = 'none'; chartBox.innerHTML = '';
-      tblWrap.style.display = 'none'; tbl.innerHTML = '';
-
-      const rows = res.rows;
-      if (!Array.isArray(rows) || rows.length === 0) return;
+    function buildAskVisualsParts(res) {
+      const rows = res && res.rows;
+      if (!Array.isArray(rows) || rows.length === 0) return {chartHtml: '', tableHtml: ''};
 
       const cols = Object.keys(rows[0]);
-      tbl.innerHTML = '<tr>' + cols.map(c => `<th>${esc(c)}</th>`).join('') + '</tr>' +
+      const tableHtml = '<tr>' + cols.map(c => `<th>${esc(c)}</th>`).join('') + '</tr>' +
         rows.map(r => '<tr>' + cols.map(c => `<td>${esc(r[c])}</td>`).join('') + '</tr>').join('');
-      tblWrap.style.display = 'block';
 
-      // Build chart items for multi-row breakdowns or single-row multi-metric comparisons
+      let chartHtml = '';
       if (rows.length > 1) {
         const labelCols = cols.filter(c => typeof rows[0][c] === 'string' || c === 'week_num' || c === 'month_num');
         const numCols = cols.filter(c => typeof rows[0][c] === 'number' && c !== 'week_num' && c !== 'month_num');
@@ -995,27 +1016,37 @@ def index() -> str:
                         : valCol.includes('pct') ? v.toFixed(2) + '%'
                         : valCol.includes('roas') ? v.toFixed(2) + 'x'
                         : Math.abs(v) >= 100 ? '₹' + v.toLocaleString() : String(v);
-          chartBox.innerHTML = `<div class="label" style="margin-bottom:4px;">Chart — ${esc(valCol)}</div>` + renderSvgBars(items, fmt, '#2563eb');
-          chartBox.style.display = 'block';
+          chartHtml = `<div class="label" style="margin-bottom:4px;">Chart — ${esc(valCol)}</div>` + renderSvgBars(items, fmt, '#2563eb');
         }
       } else if (rows.length === 1) {
         const r0 = rows[0];
         if ('incremental_roas' in r0 && 'ci_95_low' in r0) {
-          chartBox.innerHTML = renderSvgBars([
+          chartHtml = renderSvgBars([
             {label: '95% CI Low (Rest)', value: Number(r0.ci_95_low), color: '#6ee7b7'},
             {label: 'Causal iROAS (CS-DiD)', value: Number(r0.incremental_roas), color: '#059669'},
             {label: '95% CI High (Rest)', value: Number(r0.ci_95_high), color: '#6ee7b7'}
           ], v => v.toFixed(4) + 'x');
-          chartBox.style.display = 'block';
         } else if ('boost_pre_launch_aov' in r0 && 'boost_post_launch_aov' in r0) {
-          chartBox.innerHTML = renderSvgBars([
+          chartHtml = renderSvgBars([
             {label: 'Boost Pre-Launch AOV', value: Number(r0.boost_pre_launch_aov), color: '#6b7280'},
             {label: 'Boost Post-Launch AOV', value: Number(r0.boost_post_launch_aov), color: '#2563eb'},
             {label: 'Non-Boost Post-Launch AOV', value: Number(r0.non_boost_post_launch_aov), color: '#059669'}
           ], v => '₹' + v.toFixed(2));
-          chartBox.style.display = 'block';
         }
       }
+      return {chartHtml, tableHtml};
+    }
+
+    function renderAskVisuals(res) {
+      const chartBox = document.getElementById('askChart');
+      const tblWrap = document.getElementById('askTblWrap');
+      const tbl = document.getElementById('askTbl');
+      if (!chartBox || !tblWrap || !tbl) return;
+      const parts = buildAskVisualsParts(res);
+      chartBox.innerHTML = parts.chartHtml;
+      chartBox.style.display = parts.chartHtml ? 'block' : 'none';
+      tbl.innerHTML = parts.tableHtml;
+      tblWrap.style.display = parts.tableHtml ? 'block' : 'none';
     }
 
     function filterRestaurantOptions() {
@@ -1095,7 +1126,7 @@ def index() -> str:
         ['In-Flight Budget Utilized', k.budget_utilization_pct.toFixed(1) + '%', '', '₹7.77M of ₹21.40M flight budget'],
         ['Attributed ROAS (Sales)', k.attributed_roas.toFixed(2) + 'x', 'warn', '24h last-click descriptive (D-010)'],
         ['Causal Incremental ROAS', k.incremental_roas.toFixed(2) + 'x (CI ' + k.incremental_roas_ci_95[0].toFixed(2) + '–' + k.incremental_roas_ci_95[1].toFixed(2) + 'x)', 'good', 'Primary restaurant-clustered 95% CI (D-016)'],
-        ['Incremental GMV', '₹' + Math.round(k.incremental_gmv).toLocaleString(), '', 'Callaway–Sant\'Anna DiD'],
+        ['Incremental GMV', '₹' + Math.round(k.incremental_gmv).toLocaleString(), '', "Callaway–Sant'Anna DiD"],
         ['Incremental Orders', Math.round(k.incremental_orders).toLocaleString(), '', '411 treated vs 669 controls']
       ].map(([l,v,c,sub]) => `<div class="card"><div class="label">${l}</div><div class="val ${c||''}">${v}</div>${sub ? `<div class="sub-note">${sub}</div>` : ''}</div>`).join('');
 
@@ -1115,74 +1146,199 @@ def index() -> str:
       filterRestaurantOptions();
     }
 
-    function clearAskContext() {
-      askHistory = [];
-      document.getElementById('clearCtxBtn').style.display = 'none';
+    function buildBoundedHistory() {
+      return conversationExchanges.slice(-MAX_HISTORY_TURNS).map(ex => ({
+        question: String(ex.question || '').slice(0, MAX_HISTORY_CHARS),
+        answer: String((ex.response && ex.response.answer) || '').slice(0, MAX_HISTORY_CHARS)
+      }));
+    }
+
+    function setAskLoading(loading) {
+      isAskPending = loading;
+      const loadingEl = document.getElementById('askLoading');
+      if (loadingEl) loadingEl.style.display = loading ? 'block' : 'none';
+      ['q', 'askSubmitBtn', 'followUpInput', 'followUpBtn', 'clearConvBtn', 'clearConvTopBtn'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = loading;
+      });
+      document.querySelectorAll('.ask-quick-pill').forEach(btn => { btn.disabled = loading; });
+    }
+
+    function showAskError(msg) {
+      const errEl = document.getElementById('askError');
+      if (!errEl) return;
+      if (msg) {
+        errEl.textContent = msg;
+        errEl.style.display = 'block';
+      } else {
+        errEl.textContent = '';
+        errEl.style.display = 'none';
+      }
+    }
+
+    function renderConversation() {
+      const panel = document.getElementById('ansPanel');
+      const thread = document.getElementById('conversationThread');
+      const followZone = document.getElementById('followUpZone');
+      const topClear = document.getElementById('clearConvTopBtn');
+      const info = document.getElementById('convContextInfo');
+
+      if (!conversationExchanges.length) {
+        panel.style.display = 'none';
+        followZone.style.display = 'none';
+        if (topClear) topClear.style.display = 'none';
+        thread.innerHTML =
+          `<div id="ansProvenance" style="margin-bottom:6px;"></div>` +
+          `<div id="ans" style="font-size:14px;line-height:1.5;"></div>` +
+          `<div id="ansCaveats" style="font-size:12px;color:#4b5563;margin-top:6px;"></div>` +
+          `<div id="askChart" style="display:none;margin-top:12px;"></div>` +
+          `<div id="askTblWrap" style="display:none;margin-top:12px;overflow-x:auto;"><table id="askTbl"></table></div>` +
+          `<details id="sqlDetails" class="sql-inspector" style="display:none;" open>` +
+          `<summary>Validated Read-Only SQL &amp; Methodology Provenance</summary>` +
+          `<div id="sqlMeta" style="font-size:11.5px;color:#6b7280;margin-top:5px;"></div>` +
+          `<pre id="sqlbox" style="display:none;"></pre></details>`;
+        return;
+      }
+
+      panel.style.display = 'block';
+      followZone.style.display = 'block';
+      if (topClear) topClear.style.display = 'inline-block';
+      const sentCount = Math.min(conversationExchanges.length, MAX_HISTORY_TURNS);
+      if (info) {
+        info.innerHTML = `<strong>Session Conversation (${conversationExchanges.length} ${conversationExchanges.length === 1 ? 'exchange' : 'exchanges'})</strong> ` +
+          `<span style="color:#6b7280;">• in-memory only (cleared on page reload) • ${sentCount}/${MAX_HISTORY_TURNS} recent turn(s) active for follow-up context</span>`;
+      }
+
+      const lastIdx = conversationExchanges.length - 1;
+      thread.innerHTML = conversationExchanges.map((ex, idx) => {
+        const res = ex.response || {};
+        const isLast = idx === lastIdx;
+        const isNemotron = String(res.engine || '').startsWith('nemotron');
+        let provHtml = isNemotron
+          ? `<span class="badge" style="background:#eef2ff;color:#3730a3;">Engine: Nemotron-Assisted (Governed Read-Only SQL)</span>`
+          : `<span class="badge" style="background:#ecfdf5;color:#065f46;">Engine: Deterministic Semantic Router</span>`;
+        if (res.fallback_used) {
+          provHtml += `<span class="badge" style="background:#fef3c7;color:#92400e;">Fallback to Deterministic Engine</span>`;
+        }
+        if (res.value !== null && res.value !== undefined) {
+          provHtml += `<span class="badge" style="background:#f3f4f6;color:#1f2937;">Scalar Value: ${esc(res.value)}</span>`;
+        }
+
+        const cavParts = [];
+        if (res.plan_summary) cavParts.push(`<strong>Query Plan:</strong> ${esc(res.plan_summary)}`);
+        if (Array.isArray(res.caveats) && res.caveats.length) {
+          cavParts.push(`<strong>Analytical Caveats:</strong> ${res.caveats.map(esc).join(' • ')}`);
+        }
+
+        const visuals = buildAskVisualsParts(res);
+        const hasSql = Boolean(res.sql);
+        const metaItems = [
+          'Execution Mode: Read-Only DuckDB',
+          'Governance: semantic/metrics.yml + sql_guard.py',
+          isNemotron ? `Model: ${res.model || 'Nemotron'}` : 'Router: Deterministic Semantic Templates'
+        ];
+        if (res.latency_ms) metaItems.push(`Latency: ${Math.round(res.latency_ms)} ms`);
+
+        const provId = isLast ? ' id="ansProvenance"' : '';
+        const ansId = isLast ? ' id="ans"' : '';
+        const cavId = isLast ? ' id="ansCaveats"' : '';
+        const chartId = isLast ? ' id="askChart"' : '';
+        const tblWrapId = isLast ? ' id="askTblWrap"' : '';
+        const tblId = isLast ? ' id="askTbl"' : '';
+        const sqlDetId = isLast ? ' id="sqlDetails"' : '';
+        const sqlMetaId = isLast ? ' id="sqlMeta"' : '';
+        const sqlBoxId = isLast ? ' id="sqlbox"' : '';
+        const turnBadge = ex.isFollowUp ? `Follow-up #${idx}` : 'Initial Question';
+
+        return (
+          `<div class="conv-exchange${ex.isFollowUp ? ' is-followup' : ''}" data-turn="${idx + 1}">` +
+          `<div class="conv-q"><span class="label" style="margin-right:6px;">Turn ${idx + 1} (${turnBadge}):</span><strong>${esc(ex.question)}</strong></div>` +
+          `<div${provId} class="turn-provenance" style="margin-bottom:6px;">${provHtml}</div>` +
+          `<div${ansId} class="turn-answer" style="font-size:14px;line-height:1.5;"><strong>Answer:</strong> ${esc(res.answer)}</div>` +
+          `<div${cavId} class="turn-caveats" style="font-size:12px;color:#4b5563;margin-top:6px;">${cavParts.join('<br/>')}</div>` +
+          `<div${chartId} class="turn-chart" style="display:${visuals.chartHtml ? 'block' : 'none'};margin-top:12px;">${visuals.chartHtml}</div>` +
+          `<div${tblWrapId} class="turn-tbl-wrap" style="display:${visuals.tableHtml ? 'block' : 'none'};margin-top:12px;overflow-x:auto;"><table${tblId} class="turn-tbl">${visuals.tableHtml}</table></div>` +
+          `<details${sqlDetId} class="sql-inspector" style="display:${hasSql ? 'block' : 'none'};"${isLast ? ' open' : ''}>` +
+          `<summary>Validated Read-Only SQL &amp; Methodology Provenance</summary>` +
+          `<div${sqlMetaId} class="turn-sql-meta" style="font-size:11.5px;color:#6b7280;margin-top:5px;">${hasSql ? esc(metaItems.join(' • ')) : ''}</div>` +
+          `<pre${sqlBoxId} class="turn-sqlbox" style="display:${hasSql ? 'block' : 'none'};">${hasSql ? esc(res.sql) : ''}</pre>` +
+          `</details></div>`
+        );
+      }).join('');
+    }
+
+    function clearConversation() {
+      if (isAskPending) return;
+      conversationExchanges = [];
+      showAskError('');
+      const qEl = document.getElementById('q');
+      const fuEl = document.getElementById('followUpInput');
+      if (qEl) qEl.value = '';
+      if (fuEl) fuEl.value = '';
+      renderConversation();
+    }
+
+    async function submitQuestion(rawQuestion, isFollowUp) {
+      if (isAskPending) return false;
+      const trimmed = String(rawQuestion || '').trim();
+      if (!trimmed) return false;
+      if (trimmed.length > MAX_QUESTION_CHARS) {
+        showAskError(`Question exceeds the ${MAX_QUESTION_CHARS}-character safety limit (${trimmed.length} characters). Please shorten your question.`);
+        return false;
+      }
+
+      showAskError('');
+      const historyPayload = buildBoundedHistory();
+      setAskLoading(true);
+      try {
+        const resp = await fetch('/api/ask', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({question: trimmed, history: historyPayload})
+        });
+        if (!resp.ok) {
+          throw new Error(`API returned HTTP ${resp.status}`);
+        }
+        const res = await resp.json();
+        if (!res || typeof res.answer !== 'string') {
+          throw new Error('Malformed response from /api/ask');
+        }
+        conversationExchanges.push({
+          question: trimmed,
+          isFollowUp: Boolean(isFollowUp && conversationExchanges.length > 0),
+          response: res
+        });
+        renderConversation();
+        return true;
+      } catch (err) {
+        showAskError(`Unable to complete request (${err && err.message ? err.message : 'network error'}). Earlier conversation turns have been preserved.`);
+        return false;
+      } finally {
+        setAskLoading(false);
+      }
     }
 
     function quickAsk(text) {
-      document.getElementById('q').value = text;
-      ask();
+      if (isAskPending) return;
+      if (conversationExchanges.length === 0) {
+        document.getElementById('q').value = text;
+        ask();
+      } else {
+        const fu = document.getElementById('followUpInput');
+        fu.value = text;
+        askFollowUp();
+      }
     }
 
     async function ask() {
       const q = document.getElementById('q').value;
-      if (!q || !q.trim()) return;
-      const res = await (await fetch('/api/ask', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({question: q, history: askHistory.slice(-4)})
-      })).json();
-      document.getElementById('ansPanel').style.display = 'block';
-      const isNemotron = String(res.engine || '').startsWith('nemotron');
-      let provHtml = isNemotron
-        ? `<span class="badge" style="background:#eef2ff;color:#3730a3;">Engine: Nemotron-Assisted (Governed Read-Only SQL)</span>`
-        : `<span class="badge" style="background:#ecfdf5;color:#065f46;">Engine: Deterministic Semantic Router</span>`;
-      if (res.fallback_used) {
-        provHtml += `<span class="badge" style="background:#fef3c7;color:#92400e;">Fallback to Deterministic Engine</span>`;
-      }
-      if (res.value !== null && res.value !== undefined) {
-        provHtml += `<span class="badge" style="background:#f3f4f6;color:#1f2937;">Scalar Value: ${esc(res.value)}</span>`;
-      }
-      document.getElementById('ansProvenance').innerHTML = provHtml;
-      document.getElementById('ans').innerHTML = '<strong>Answer:</strong> ' + esc(res.answer);
+      await submitQuestion(q, conversationExchanges.length > 0);
+    }
 
-      const cavParts = [];
-      if (res.plan_summary) cavParts.push(`<strong>Query Plan:</strong> ${esc(res.plan_summary)}`);
-      if (Array.isArray(res.caveats) && res.caveats.length) {
-        cavParts.push(`<strong>Analytical Caveats:</strong> ${res.caveats.map(esc).join(' • ')}`);
-      }
-      document.getElementById('ansCaveats').innerHTML = cavParts.join('<br/>');
-
-      renderAskVisuals(res);
-
-      const sqlDetails = document.getElementById('sqlDetails');
-      const sqlMeta = document.getElementById('sqlMeta');
-      const sb = document.getElementById('sqlbox');
-      if (res.sql) {
-        sqlDetails.style.display = 'block';
-        sb.style.display = 'block';
-        sb.textContent = res.sql;
-        const metaItems = [
-          `Execution Mode: Read-Only DuckDB`,
-          `Governance: semantic/metrics.yml + sql_guard.py`,
-          isNemotron ? `Model: ${res.model || 'Nemotron'}` : `Router: Deterministic Semantic Templates`
-        ];
-        if (res.latency_ms) metaItems.push(`Latency: ${Math.round(res.latency_ms)} ms`);
-        sqlMeta.textContent = metaItems.join(' • ');
-      } else {
-        sqlDetails.style.display = 'none';
-        sb.style.display = 'none';
-        sb.textContent = '';
-      }
-
-      askHistory.push({
-        question: q.trim(),
-        answer: String(res.answer || '').slice(0, 320),
-        sql: String(res.sql || '').slice(0, 320)
-      });
-      if (askHistory.length > 4) askHistory = askHistory.slice(-4);
-      document.getElementById('clearCtxBtn').style.display = askHistory.length > 0 ? 'inline-block' : 'none';
+    async function askFollowUp() {
+      const fu = document.getElementById('followUpInput');
+      const ok = await submitQuestion(fu.value, true);
+      if (ok) fu.value = '';
     }
     load();
   </script>
