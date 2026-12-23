@@ -185,3 +185,58 @@ def test_campaign_min_max_constraints_at_feasible_budget():
         lo_i = max(optimizer.DEFAULT_MIN_ALLOCATION, cb * 0.5)
         hi_i = cb * 1.5
         assert lo_i - 1e-6 <= row["recommended_budget"] <= hi_i + 1e-6
+
+
+def test_per_campaign_infeasible_bounds_rejected_even_when_aggregate_feasible():
+    # max_inc=0, max_dec=0.2, min_alloc=10000 creates lo_i > hi_i for 4 campaigns
+    # even though sum(lo) <= total <= sum(hi). Must raise ValueError explicitly.
+    with pytest.raises(ValueError, match="Infeasible per-campaign constraints"):
+        optimizer.run_optimization(
+            total_budget=TOTAL_BUDGET,
+            max_increase_pct=0.0,
+            max_decrease_pct=0.2,
+            min_allocation=10000.0,
+        )
+
+
+def test_reconcile_budget_bounded_with_zero_weights():
+    import numpy as np
+
+    lo = np.array([100.0, 100.0, 100.0])
+    hi = np.array([500.0, 500.0, 500.0])
+    k = np.zeros(3)
+    alloc = optimizer._reconcile_budget(lo.copy(), lo, hi, 900.0, k)
+    assert abs(float(alloc.sum()) - 900.0) < 1e-6
+    assert np.all(alloc >= lo - 1e-6) and np.all(alloc <= hi + 1e-6)
+
+
+def test_city_filtered_feasibility_all_objectives():
+    base = optimizer.fetch_campaign_baseline(city="Pune")
+    lo, hi = optimizer._feasibility_bounds(base, 0.5, 0.5, 1000.0)
+    lo_sum, hi_sum = float(lo.sum()), float(hi.sum())
+    mid = 0.5 * (lo_sum + hi_sum)
+    for obj in optimizer.OBJECTIVES:
+        res = optimizer.run_optimization(total_budget=mid, objective=obj, city="Pune")
+        assert abs(res["kpis"]["proposed_allocation"] - mid) < optimizer.RECONCILIATION_TOLERANCE
+    with pytest.raises(ValueError, match="minimum feasible"):
+        optimizer.run_optimization(total_budget=lo_sum - 1.0, city="Pune")
+    with pytest.raises(ValueError, match="maximum feasible"):
+        optimizer.run_optimization(total_budget=hi_sum + 1.0, city="Pune")
+
+
+def test_optimizer_summary_invalid_city_returns_400():
+    from fastapi.testclient import TestClient
+    from app.api.main import app
+
+    client = TestClient(app)
+    resp = client.get("/api/optimizer/summary?city=Atlantis")
+    assert resp.status_code == 400
+    assert "error" in resp.json()
+
+
+def test_optimizer_assumptions_explain_scheduled_vs_realized():
+    res = optimizer.run_optimization(total_budget=TOTAL_BUDGET)
+    text = res["assumptions"].lower()
+    assert "scheduled flight budget" in text
+    assert "7.77m" in text or "actual realized" in text
+    assert "portfolio-deflated historical average roas" in text

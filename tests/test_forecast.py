@@ -155,3 +155,72 @@ def test_all_targets_produce_forecasts():
         assert fc["target"] == t
         assert len(fc["forecast"]) == 4
         assert fc["n_observations"] > 0
+
+
+def test_drift_one_step_ahead_residuals():
+    y = np.array([10.0, 14.0, 15.0, 22.0, 26.0], dtype=float)
+    state = forecast.fit_model(y, "drift")
+    drift = (y[-1] - y[0]) / (len(y) - 1)
+    expected_fitted = np.array([y[0], y[0] + drift, y[1] + drift, y[2] + drift, y[3] + drift])
+    np.testing.assert_allclose(state.fitted, expected_fitted, rtol=1e-9, atol=1e-9)
+    np.testing.assert_allclose(state.residuals, y - expected_fitted, rtol=1e-9, atol=1e-9)
+
+
+def test_bootstrap_excludes_initialization_zero_residual():
+    # Create a state where residuals[0] == 0.0 (init) and all genuine residuals are +-10.
+    y = np.array([100.0, 110.0, 100.0, 110.0, 100.0], dtype=float)
+    state = forecast.fit_model(y, "naive")
+    assert state.residuals[0] == 0.0
+    pi = forecast.bootstrap_prediction_intervals(y, state, horizon=1, n_boot=500, seed=42)
+    # With r[0]=0 excluded and centered (+10, -10), every 1-step-ahead draw is 100 +- 10.
+    diffs = np.abs(pi["paths"][:, 0] - y[-1])
+    assert np.all(np.isclose(diffs, 10.0))
+
+
+def test_sequential_state_propagation_differs_from_unpropagated():
+    # For a random-walk (naive) model, sequential propagation makes step h variance
+    # grow roughly linearly with h, far wider than a single-step unpropagated draw.
+    s = _series()
+    y = s.to_numpy(dtype=float)
+    state = forecast.fit_model(y, "naive")
+    pi = forecast.bootstrap_prediction_intervals(y, state, horizon=8, n_boot=2000, seed=42)
+    std_h1 = float(np.std(pi["paths"][:, 0]))
+    std_h8 = float(np.std(pi["paths"][:, 7]))
+    # Unpropagated i.i.d. draws would keep std_h8 ~= std_h1; RW propagation gives ~sqrt(8)*std_h1.
+    assert std_h8 > 2.0 * std_h1
+
+
+def test_auto_model_selection_matches_compare_models_horizon():
+    for t in ("gmv", "orders", "ad_spend"):
+        s = forecast.load_weekly_series(t).dropna()
+        n = len(s)
+        splits = min(5, max(1, n // 6))
+        comp = forecast.compare_models(s, horizon=8, n_splits=splits)
+        fc = forecast.run_forecast(target=t, horizon=8, model="auto", n_bootstrap=200)
+        assert fc["model_used"] == comp["selected"]
+
+
+def test_orders_interpretation_has_no_currency_symbol_and_uses_real_dates():
+    fc_orders = forecast.run_forecast(target="orders", horizon=4, model="naive", n_bootstrap=100)
+    assert "₹" not in fc_orders["interpretation"]
+    assert "orders" in fc_orders["interpretation"].lower()
+    assert fc_orders["series_start_date"] == "2026-04-06"
+    assert fc_orders["series_end_date"] == "2026-10-04"
+
+    fc_spend = forecast.run_forecast(target="ad_spend", horizon=4, model="naive", n_bootstrap=100)
+    assert fc_spend["n_dropped_missing"] == 7
+    assert fc_spend["n_observations"] == 19
+    assert fc_spend["series_start_date"] != "2026-04-06"
+    assert fc_spend["series_start_date"] in fc_spend["interpretation"]
+    assert "not guaranteed to widen monotonically" in fc_spend["interpretation"].lower()
+
+
+def test_fit_model_handles_leading_nans_in_ad_spend():
+    raw = forecast.load_weekly_series("ad_spend").to_numpy(dtype=float)
+    assert np.isnan(raw[:7]).all()
+    for m in ("naive", "drift", "ses", "holt"):
+        st = forecast.fit_model(raw, m)
+        fc = forecast.forecast_from_state(st, 4)
+        pi = forecast.bootstrap_prediction_intervals(raw, st, 4, n_boot=200)
+        assert np.all(np.isfinite(fc))
+        assert np.all(np.isfinite(pi["lo80"])) and np.all(np.isfinite(pi["hi95"]))

@@ -187,44 +187,44 @@ def _reconcile_budget(
 ) -> np.ndarray:
     """Nudge `alloc` (clipped to [lo, hi]) so it sums exactly to `total`.
 
-    Residual is distributed to campaigns with remaining headroom/footroom,
-    weighted by expected return `k` (ties broken evenly). Deterministic.
+    Bounded iterative implementation (no recursion) distributing the residual to
+    campaigns with remaining headroom/footroom, weighted by expected return `k`
+    (ties broken evenly). Deterministic.
     """
     alloc = np.array(alloc, dtype=float).copy()
-    diff = total - float(alloc.sum())
-    if abs(diff) < 1e-6:
-        return alloc
-
-    if diff > 0:
-        room = np.maximum(hi - alloc, 0.0)
-        mask = room > 1e-9
-        if not mask.any():
-            return alloc  # cannot spend more; unspent remains
-        weights = np.where(mask, np.where(k > 0, k, 1.0), 0.0)
-        wsum = float(weights.sum())
-        if wsum <= 0:
-            weights = np.where(mask, 1.0, 0.0)
-            wsum = float(weights.sum())
-        add = np.minimum(diff * weights / wsum, room)
-        alloc = alloc + add
-        leftover = total - float(alloc.sum())
-        if leftover > 1e-9:
-            return _reconcile_budget(alloc, lo, hi, total, k)
-    else:
-        above = np.maximum(alloc - lo, 0.0)
-        mask = above > 1e-9
-        if not mask.any():
+    max_iters = max(20, len(alloc) + 10)
+    for _ in range(max_iters):
+        diff = total - float(alloc.sum())
+        if abs(diff) < 1e-6:
             return alloc
-        weights = np.where(mask, np.where(k > 0, k, 1.0), 0.0)
-        wsum = float(weights.sum())
-        if wsum <= 0:
-            weights = np.where(mask, 1.0, 0.0)
+        if diff > 0:
+            room = np.maximum(hi - alloc, 0.0)
+            mask = room > 1e-9
+            if not mask.any():
+                return alloc  # cannot spend more; unspent remains
+            weights = np.where(mask, np.where(k > 0, k, 1.0), 0.0)
             wsum = float(weights.sum())
-        remove = np.minimum((-diff) * weights / wsum, above)
-        alloc = alloc - remove
-        leftover = total - float(alloc.sum())
-        if leftover < -1e-9:
-            return _reconcile_budget(alloc, lo, hi, total, k)
+            if wsum <= 0:
+                weights = np.where(mask, 1.0, 0.0)
+                wsum = float(weights.sum())
+            add = np.minimum(diff * weights / wsum, room)
+            if float(add.sum()) <= 1e-12:
+                return alloc
+            alloc = alloc + add
+        else:
+            above = np.maximum(alloc - lo, 0.0)
+            mask = above > 1e-9
+            if not mask.any():
+                return alloc
+            weights = np.where(mask, np.where(k > 0, k, 1.0), 0.0)
+            wsum = float(weights.sum())
+            if wsum <= 0:
+                weights = np.where(mask, 1.0, 0.0)
+                wsum = float(weights.sum())
+            remove = np.minimum((-diff) * weights / wsum, above)
+            if float(remove.sum()) <= 1e-12:
+                return alloc
+            alloc = alloc - remove
     return alloc
 
 
@@ -242,11 +242,20 @@ def _feasibility_bounds(
     where current_i = daily_budget_inr x campaign_duration_days (the scheduled
     flight-budget proxy, not actual historical spend). These bounds are
     objective-independent: the same feasible budget window applies to every
-    optimisation objective.
+    optimisation objective. Raises ValueError if any campaign has lower_i > upper_i.
     """
     current = baseline["allocated_budget"].to_numpy(dtype=float)
     lo = np.maximum(min_alloc, current * (1.0 - max_dec))
     hi = current * (1.0 + max_inc)
+    infeasible = lo > hi + 1e-9
+    if np.any(infeasible):
+        count = int(infeasible.sum())
+        raise ValueError(
+            f"Infeasible per-campaign constraints: {count} campaign(s) have "
+            f"lower bound > upper bound (e.g. min_allocation={min_alloc:,.2f} "
+            f"exceeds current * (1 + max_increase_pct)). Lower min_allocation "
+            f"or increase max_increase_pct."
+        )
     return lo, hi
 
 
@@ -627,7 +636,7 @@ def _objective_label(obj: str) -> str:
         "maximize_incremental_gmv": "Maximize estimated incremental GMV (diminishing returns)",
         "attributed_roas_weighted": "Weight by attributed ROAS (descriptive — not causal)",
         "equal_split": "Equal allocation across campaigns",
-        "break_even_causal": "Causal break-even (iROAS >= 1.0x only)",
+        "break_even_causal": "Causal break-even (portfolio-deflated historical avg ROAS >= 1.0x)",
     }[obj]
 
 
@@ -644,10 +653,16 @@ _ASSUMPTIONS_TEXT = (
     "incremental GMV from budget b is G_i * delta * (b / spend_ref_i)^0.5. "
     "This response curve is an assumption, not an empirically estimated marginal "
     "response.\n"
-    "4. 'Current allocation' is the scheduled flight budget "
-    "(daily_budget_inr x campaign_duration_days); actual spend is lower "
-    "(~36% utilization), so some campaigns hold unspent budget.\n"
-    "5. Optimizer output is a decision-support simulation, not a guaranteed "
+    "4. 'Current allocation' is the scheduled flight budget proxy "
+    "(daily_budget_inr x campaign_duration_days, ₹21.40M total); actual realized "
+    "historical spend is lower (₹7.77M, ~36% utilization). Evaluating the "
+    "diminishing-returns curve at the larger scheduled flight budget scales "
+    "estimated incremental GMV above realized M3 incremental GMV (₹7.63M) and "
+    "lowers implied average iROAS (~0.60–0.63x vs. realized M3 0.98x).\n"
+    "5. The 'break_even_causal' objective classifies campaigns using "
+    "portfolio-deflated historical average ROAS (attributed_gmv * delta / "
+    "actual_spend >= 1.0x), not marginal or experimentally measured ROAS.\n"
+    "6. Optimizer output is a decision-support simulation, not a guaranteed "
     "outcome. Validate any reallocation against holdout/experiment results."
 )
 

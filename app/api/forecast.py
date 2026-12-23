@@ -130,19 +130,31 @@ class _FitState:
     params: dict[str, float]
 
 
+def _series_date_bounds(start_week: int, end_week: int) -> tuple[str | None, str | None]:
+    """Return ISO start/end dates for a project week range from int_dates."""
+    con = duckdb.connect(str(get_db_path()), read_only=True)
+    try:
+        row = con.execute(
+            """
+            SELECT MIN(date), MAX(date)
+            FROM int_dates
+            WHERE project_week_number BETWEEN ? AND ?
+            """,
+            [int(start_week), int(end_week)],
+        ).fetchone()
+    finally:
+        con.close()
+    if not row or row[0] is None or row[1] is None:
+        return None, None
+    return str(row[0]), str(row[1])
+
+
 def _ses_fit(y: np.ndarray) -> _FitState:
     """Simple Exponential Smoothing. Grid-search alpha to minimize in-sample SSE."""
     n = len(y)
     best = None
     for alpha in np.arange(0.05, 0.96, 0.05):
-        fitted = np.empty(n)
-        level = y[0]
-        fitted[0] = level
-        sse = 0.0
-        for t in range(1, n):
-            level = alpha * y[t] + (1.0 - alpha) * level
-            fitted[t] = level
-        # one-step-ahead SSE (fit[t] predicts y[t] using level from t-1)
+        # One-step-ahead SSE (fitted_ahead[t] predicts y[t] using level from t-1).
         fitted_ahead = np.empty(n)
         level = y[0]
         fitted_ahead[0] = y[0]
@@ -150,7 +162,7 @@ def _ses_fit(y: np.ndarray) -> _FitState:
             fitted_ahead[t] = level
             level = alpha * y[t] + (1.0 - alpha) * level
         resid = y - fitted_ahead
-        sse = float(np.sum(resid ** 2))
+        sse = float(np.sum(resid[1:] ** 2)) if n > 1 else 0.0
         if best is None or sse < best[0]:
             best = (sse, alpha, level, fitted_ahead, resid)
     sse, alpha, level, fitted, resid = best
@@ -193,24 +205,37 @@ def _naive_fit(y: np.ndarray) -> _FitState:
 
 
 def _drift_fit(y: np.ndarray) -> _FitState:
-    """Drift method: linear extrapolation from first to last point."""
+    """Drift method (random walk with drift): one-step-ahead fitted values.
+
+    drift = (y[-1] - y[0]) / (n - 1).
+    fitted[t] = y[t - 1] + drift for t >= 1 (fitted[0] = y[0]), matching the
+    one-step-ahead random-walk-with-drift recursion used during forecasting and
+    sequential residual bootstrap.
+    """
     n = len(y)
     drift = (y[-1] - y[0]) / (n - 1) if n > 1 else 0.0
-    fitted = y[0] + drift * np.arange(n)
+    fitted = np.empty(n, dtype=float)
+    fitted[0] = y[0]
+    if n > 1:
+        fitted[1:] = y[:-1] + drift
     resid = y - fitted
-    sse = float(np.sum(resid ** 2))
+    sse = float(np.sum(resid[1:] ** 2)) if n > 1 else 0.0
     return _FitState("drift", fitted, resid, float(y[-1]), float(drift), sse, {})
 
 
 def fit_model(y: np.ndarray, model: str) -> _FitState:
+    arr = np.asarray(y, dtype=float)
+    arr = arr[np.isfinite(arr)]
+    if arr.size < 2:
+        raise ValueError("At least 2 finite observations are required to fit a forecast model.")
     if model == "naive":
-        return _naive_fit(y)
+        return _naive_fit(arr)
     if model == "drift":
-        return _drift_fit(y)
+        return _drift_fit(arr)
     if model == "ses":
-        return _ses_fit(y)
+        return _ses_fit(arr)
     if model == "holt":
-        return _holt_fit(y)
+        return _holt_fit(arr)
     raise ValueError(f"Unknown model: {model}")
 
 
@@ -265,7 +290,10 @@ def bootstrap_prediction_intervals(
     Returns 80% and 95% pointwise percentile intervals plus the raw paths.
     """
     rng = np.random.default_rng(seed)
-    residuals = state.residuals[~np.isnan(state.residuals)]
+    # Exclude the artificial t=0 initialization residual (fitted[0] = y[0] -> 0.0)
+    # so it is not resampled as a genuine one-step-ahead innovation.
+    raw_residuals = state.residuals[1:] if state.residuals.size > 1 else state.residuals
+    residuals = raw_residuals[np.isfinite(raw_residuals)]
     if residuals.size == 0:
         residuals = np.array([0.0])
     # Centre residuals so the bootstrap is anchored on the point forecast.
@@ -273,11 +301,13 @@ def bootstrap_prediction_intervals(
     n = len(residuals)
     paths = np.zeros((n_boot, horizon), dtype=float)
 
+    finite_y = np.asarray(y, dtype=float)
+    finite_y = finite_y[np.isfinite(finite_y)]
     for b in range(n_boot):
         # Initialise state from the fitted end-of-sample state.
         level = state.level
         trend = state.trend
-        last_observed = float(y[-1]) if y.size else float(state.level)
+        last_observed = float(finite_y[-1]) if finite_y.size else float(state.level)
         for h in range(horizon):
             # One-step-ahead forecast from the current (propagated) state.
             if state.model == "naive":
@@ -472,23 +502,28 @@ def run_forecast(
     if n_bootstrap < 100 or n_bootstrap > 10000:
         raise ValueError("n_bootstrap must be between 100 and 10000.")
 
-    series = load_weekly_series(target=target, city=city)
-    series = series.dropna()
+    raw_series = load_weekly_series(target=target, city=city)
+    n_dropped = int(raw_series.isna().sum())
+    series = raw_series.dropna()
     n = len(series)
     coverage = data_coverage()
     if n < 4:
         raise ValueError("Insufficient weekly observations for forecasting.")
 
-    # Model selection (auto) or fixed.
+    series_start_date, series_end_date = _series_date_bounds(
+        int(series.index[0]), int(series.index[-1])
+    )
+    cv_splits = min(5, max(1, n // 6))
+
+    # Model selection (auto) uses the exact same horizon as rolling-origin
+    # model comparison so API responses stay consistent.
     if model == "auto":
-        comp = compare_models(series, horizon=min(horizon, max(1, n // 3)),
-                              n_splits=min(5, max(1, n // 6)))
+        comp = compare_models(series, horizon=horizon, n_splits=cv_splits)
         chosen = comp.get("selected") or "holt"
         cv_summary = comp
     else:
         chosen = model
-        cv_summary = rolling_origin_cv(series, chosen, horizon,
-                                       n_splits=min(5, max(1, n // 6)))
+        cv_summary = rolling_origin_cv(series, chosen, horizon, n_splits=cv_splits)
 
     y = series.to_numpy(dtype=float)
     state = fit_model(y, chosen)
@@ -499,14 +534,14 @@ def run_forecast(
     horizon_end_actual = None  # no future actuals (all forecast)
     direction = "up" if point_forecast[-1] > last_actual else ("down" if point_forecast[-1] < last_actual else "flat")
 
-    # In-sample fit metrics.
+    # In-sample fit metrics (exclude t=0 initialization point when n > 1).
     fitted = state.fitted
-    in_sample_mae = mae(y, fitted)
-    in_sample_rmse = rmse(y, fitted)
-    in_sample_smape = smape(y, fitted)
+    in_sample_mae = mae(y[1:], fitted[1:]) if n > 1 else mae(y, fitted)
+    in_sample_rmse = rmse(y[1:], fitted[1:]) if n > 1 else rmse(y, fitted)
+    in_sample_smape = smape(y[1:], fitted[1:]) if n > 1 else smape(y, fitted)
 
     # Rolling-origin evaluation at the requested horizon.
-    cv = rolling_origin_cv(series, chosen, horizon, n_splits=min(5, max(1, n // 6)))
+    cv = rolling_origin_cv(series, chosen, horizon, n_splits=cv_splits)
 
     # Build weekly rows for historical + forecast.
     historical = [
@@ -542,7 +577,17 @@ def run_forecast(
     }
 
     interpretation = _build_interpretation(
-        target, chosen, cv, last_actual, point_forecast, direction, n, horizon
+        target,
+        chosen,
+        cv,
+        last_actual,
+        point_forecast,
+        direction,
+        n,
+        horizon,
+        start_date=series_start_date,
+        end_date=series_end_date,
+        n_dropped=n_dropped,
     )
 
     return {
@@ -553,6 +598,9 @@ def run_forecast(
         "model_selection": cv_summary if model == "auto" else None,
         "horizon": horizon,
         "n_observations": int(n),
+        "n_dropped_missing": n_dropped,
+        "series_start_date": series_start_date,
+        "series_end_date": series_end_date,
         "data_coverage": coverage,
         "last_actual": round(last_actual, 2),
         "last_actual_week": int(series.index[-1]),
@@ -590,11 +638,18 @@ def _build_interpretation(
     direction: str,
     n: int,
     horizon: int,
+    start_date: str | None = None,
+    end_date: str | None = None,
+    n_dropped: int = 0,
 ) -> str:
     parts = []
+    date_span = f"{start_date} to {end_date}" if (start_date and end_date) else "available history"
+    dropped_note = (
+        f" ({n_dropped} missing/pre-launch week(s) excluded)" if n_dropped > 0 else ""
+    )
     parts.append(
-        f"Forecasting {TARGET_LABELS[target].lower()} over the last {n} weekly "
-        f"observations (6 Apr – 4 Oct 2026) using {model.upper()}."
+        f"Forecasting {TARGET_LABELS[target].lower()} over {n} valid weekly "
+        f"observations ({date_span}){dropped_note} using {model.upper()}."
     )
     if cv.get("n_folds", 0) > 0:
         parts.append(
@@ -604,14 +659,20 @@ def _build_interpretation(
         )
     else:
         parts.append("Rolling-origin validation could not be completed (insufficient folds).")
+    if target == "orders":
+        latest_str = f"{last_actual:,.0f} orders"
+    else:
+        latest_str = f"₹{last_actual:,.2f}"
     parts.append(
-        f"Latest actual: ₹{last_actual:,.2f}. Forecast direction over the next "
-        f"{horizon} weeks: {direction}. Forecast uncertainty widens with the "
-        f"horizon (bootstrap prediction intervals); treat the bands as "
-        f"descriptive, not statistically guaranteed."
+        f"Latest actual: {latest_str}. Forecast direction over the next "
+        f"{horizon} weeks: {direction}. Prediction interval width generally "
+        f"increases in expectation across the horizon for stateful models, though "
+        f"empirical percentile bands are not guaranteed to widen monotonically at "
+        f"every step on short samples; treat them as descriptive uncertainty bands, "
+        f"not statistically guaranteed coverage."
     )
     parts.append(
-        "Limitation: only ~26 weekly observations are available, which is too "
+        f"Limitation: only {n} weekly observations are available, which is too "
         "short to estimate seasonality reliably; seasonal ETS/SARIMA are not used. "
         "This is a descriptive extrapolation, not a causal estimate, and should "
         "not be used alone for budget commitments."

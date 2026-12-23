@@ -116,3 +116,26 @@ def test_existing_endpoints_unaffected():
     assert set(ask.json().keys()) >= {"answer", "value", "sql"}
     assert client.get("/").status_code == 200
     assert client.get("/health").status_code == 200
+
+
+def test_all_pages_inline_js_passes_node_syntax_check_and_zero_cdn():
+    import re
+    import shutil
+    import subprocess
+
+    node_bin = shutil.which("node")
+    for path in ("/", "/budget-optimizer", "/forecast-uncertainty"):
+        html = client.get(path).text
+        assert not re.findall(r"<(?:script|link)[^>]+(?:src|href)=['\"]https?://", html, re.I)
+        scripts = re.findall(r"<script>([\s\S]*?)</script>", html)
+        assert scripts, f"No inline <script> found on {path}"
+        if node_bin:
+            for idx, js in enumerate(scripts):
+                proc = subprocess.run([node_bin, "--check"], input=js, text=True, capture_output=True)
+                assert proc.returncode == 0, f"JS syntax error on {path} script[{idx}]: {proc.stderr}"
+
+
+def test_user_facing_header_excludes_developer_jargon():
+    html = client.get("/").text
+    assert "POST /api/ask" not in html.split("<main")[0]
+    assert "Read-only DuckDB" not in html.split("<main")[0]
