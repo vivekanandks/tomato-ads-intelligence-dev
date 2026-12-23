@@ -28,74 +28,84 @@ def _esc_html(s: str) -> str:
 
 SHARED_BI_CSS: Final[str] = """
 :root {
-  --bi-bg: #f1f5f9;
+  --bi-bg: #e6ecf5;
   --bi-surface: #ffffff;
-  --bi-surface-alt: #f8fafc;
-  --bi-border: #e2e8f0;
-  --bi-border-strong: #cbd5e1;
+  --bi-surface-alt: #f4f7fb;
+  --bi-header-tint: linear-gradient(180deg, #f8fafc 0%, #edf2f9 100%);
+  --bi-border: #d5dfec;
+  --bi-border-strong: #b8c7dc;
   --bi-text: #0f172a;
   --bi-text-secondary: #334155;
-  --bi-muted: #64748b;
+  --bi-muted: #5b6b82;
   --bi-accent: #1d4ed8;
-  --bi-accent-hover: #1e40af;
+  --bi-accent-bright: #2563eb;
+  --bi-accent-hover: #1e3a8a;
   --bi-accent-soft: #eff6ff;
   --bi-accent-border: #bfdbfe;
+  --bi-brand: #ea580c;
+  --bi-brand-rose: #e11d48;
   --bi-good: #059669;
   --bi-good-soft: #ecfdf5;
   --bi-warn: #b45309;
   --bi-warn-soft: #fffbeb;
   --bi-danger: #be123c;
   --bi-danger-soft: #fff1f2;
-  --bi-nav: #0f172a;
-  --bi-nav-hover: #1e293b;
+  --bi-nav: #090f1d;
+  --bi-nav-hover: #162238;
   --bi-nav-border: #1e293b;
-  --bi-radius: 6px;
-  --bi-radius-sm: 4px;
-  --bi-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.04);
-  --bi-shadow-hover: 0 4px 10px rgba(15, 23, 42, 0.07);
+  --bi-radius: 8px;
+  --bi-radius-sm: 5px;
+  --bi-shadow: 0 1px 3px rgba(15, 23, 42, 0.07), 0 2px 8px rgba(15, 23, 42, 0.04);
+  --bi-shadow-hover: 0 8px 20px rgba(15, 23, 42, 0.11), 0 2px 6px rgba(29, 78, 216, 0.07);
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
 body {
   font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
   margin: 0;
-  background: var(--bi-bg);
+  background: radial-gradient(1300px 420px at 55% -90px, #f1f5ff 0%, var(--bi-bg) 72%);
+  background-color: var(--bi-bg);
   color: var(--bi-text);
   font-size: 13px;
-  line-height: 1.45;
+  line-height: 1.48;
   -webkit-font-smoothing: antialiased;
 }
 a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
-  outline: 2px solid var(--bi-accent);
+  outline: 2px solid var(--bi-accent-bright);
   outline-offset: 2px;
 }
 .bi-layout { display: flex; min-height: 100vh; }
+
+/* Deep Obsidian-Navy Navigation Sidebar */
 aside#sidebar {
-  width: 232px;
+  width: 238px;
   flex-shrink: 0;
-  background: var(--bi-nav);
+  background: linear-gradient(180deg, #070c18 0%, #0f172a 60%, #111c33 100%);
   color: #cbd5e1;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  border-right: 1px solid #020617;
+  border-right: 1px solid #1e293b;
   position: sticky;
   top: 0;
   height: 100vh;
   overflow-y: auto;
+  box-shadow: 3px 0 14px rgba(2, 6, 23, 0.18);
+  z-index: 35;
 }
 .nav-brand {
-  padding: 15px 14px 13px;
-  border-bottom: 1px solid var(--bi-nav-border);
+  padding: 16px 15px 14px;
+  background: rgba(255, 255, 255, 0.025);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 11px;
 }
 .nav-logo {
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
-  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #f97316 0%, #e11d48 100%);
   color: #fff;
   font-weight: 800;
   font-size: 13px;
@@ -104,16 +114,17 @@ aside#sidebar {
   justify-content: center;
   flex-shrink: 0;
   letter-spacing: -0.02em;
+  box-shadow: 0 3px 10px rgba(225, 29, 72, 0.38);
 }
-.nav-brand-title { font-size: 13.5px; font-weight: 700; color: #f8fafc; line-height: 1.2; }
-.nav-brand .sub { font-size: 10.5px; font-weight: 400; color: #94a3b8; margin-top: 2px; }
-aside nav { padding: 8px 8px; }
+.nav-brand-title { font-size: 13.5px; font-weight: 700; color: #ffffff; line-height: 1.2; letter-spacing: -0.01em; }
+.nav-brand .sub { font-size: 10.5px; font-weight: 500; color: #94a3b8; margin-top: 2px; }
+aside nav { padding: 10px 9px; }
 .nav-section {
   font-size: 10px;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.09em;
   color: #64748b;
-  padding: 11px 10px 4px;
+  padding: 13px 10px 5px;
   display: block;
   font-weight: 700;
 }
@@ -121,7 +132,7 @@ aside nav { padding: 8px 8px; }
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 10px;
+  padding: 8px 11px;
   border-radius: var(--bi-radius-sm);
   color: #cbd5e1;
   font-size: 12.5px;
@@ -129,76 +140,136 @@ aside nav { padding: 8px 8px; }
   margin: 2px 2px;
   text-decoration: none;
   border-left: 3px solid transparent;
-  transition: background 0.12s ease, color 0.12s ease;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
 .nav-item:hover { background: var(--bi-nav-hover); color: #ffffff; text-decoration: none; }
 .nav-item.active {
-  background: rgba(37, 99, 235, 0.22);
+  background: linear-gradient(90deg, rgba(37, 99, 235, 0.30) 0%, rgba(37, 99, 235, 0.06) 100%);
   color: #ffffff;
-  border-left-color: #60a5fa;
+  border-left-color: #f97316;
   font-weight: 600;
 }
 .nav-footer {
-  padding: 12px 12px 14px;
+  padding: 12px 12px 15px;
   font-size: 11px;
   color: #94a3b8;
-  border-top: 1px solid var(--bi-nav-border);
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+  background: rgba(2, 6, 23, 0.3);
 }
-.nav-footer .nav-item { margin: 0 0 8px 0; background: rgba(255, 255, 255, 0.06); color: #f8fafc; }
-.nav-footer .nav-item:hover { background: var(--bi-accent); color: #fff; }
-.nav-note { font-size: 10.5px; line-height: 1.4; color: #64748b; }
+.nav-footer .nav-item {
+  margin: 0 0 8px 0;
+  background: linear-gradient(135deg, rgba(249, 115, 22, 0.18), rgba(225, 29, 72, 0.18));
+  border: 1px solid rgba(249, 115, 22, 0.35);
+  border-left-width: 1px;
+  color: #fff7ed;
+  justify-content: center;
+  font-weight: 600;
+}
+.nav-footer .nav-item:hover {
+  background: linear-gradient(135deg, #ea580c, #e11d48);
+  border-color: transparent;
+  color: #fff;
+}
+.nav-note { font-size: 10.5px; line-height: 1.4; color: #64748b; text-align: center; }
 
+/* Distinct Separated Midnight-Indigo Top Command Header */
 .bi-content { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 header.bi-topbar {
-  background: var(--bi-surface);
-  color: var(--bi-text);
-  padding: 10px 20px;
+  background: linear-gradient(112deg, #0f172a 0%, #172554 58%, #1e1b4b 100%);
+  color: #f8fafc;
+  padding: 12px 24px;
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
-  border-bottom: 1px solid var(--bi-border);
+  gap: 12px;
+  border-bottom: 2px solid #2563eb;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.16);
   position: sticky;
   top: 0;
   z-index: 30;
 }
-.topbar-title { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-.topbar-title h1 { margin: 0; font-size: 16px; font-weight: 700; color: var(--bi-text); letter-spacing: -0.015em; }
-.topbar-title .subtitle { font-size: 12px; color: var(--bi-muted); }
+.topbar-title { display: flex; align-items: center; gap: 11px; flex-wrap: wrap; }
+.topbar-title h1 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: -0.015em;
+}
+.topbar-title .subtitle {
+  font-size: 12px;
+  color: #cbd5e1;
+  padding-left: 11px;
+  border-left: 1px solid rgba(148, 163, 184, 0.35);
+}
 .topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; }
 .top-btn {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 5px 11px;
+  padding: 6px 12px;
   border-radius: var(--bi-radius-sm);
   font-size: 12px;
   font-weight: 600;
   text-decoration: none;
-  border: 1px solid var(--bi-border-strong);
-  background: var(--bi-surface);
-  color: var(--bi-text-secondary);
-  transition: background 0.12s ease, border-color 0.12s ease;
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f1f5f9;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
 }
-.top-btn:hover { background: var(--bi-surface-alt); border-color: #94a3b8; color: var(--bi-text); }
-.top-btn.primary { background: var(--bi-accent); border-color: var(--bi-accent); color: #fff; }
-.top-btn.primary:hover { background: var(--bi-accent-hover); border-color: var(--bi-accent-hover); color: #fff; }
+.top-btn:hover { background: rgba(255, 255, 255, 0.17); border-color: rgba(255, 255, 255, 0.5); color: #ffffff; }
+.top-btn.primary {
+  background: linear-gradient(135deg, #ea580c 0%, #e11d48 100%);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(225, 29, 72, 0.35);
+}
+.top-btn.primary:hover {
+  background: linear-gradient(135deg, #c2410c 0%, #be123c 100%);
+  color: #ffffff;
+}
 
 main.bi-main {
-  max-width: 1420px;
+  max-width: 1440px;
   width: 100%;
   margin: 0 auto;
-  padding: 14px 20px 32px;
+  padding: 16px 22px 36px;
 }
 
-/* Slicer Ribbon (Power BI Filter Bar) */
+/* Coverage Strip — Rich Tinted Slate-Indigo Sub-Banner */
+.coverage-bar {
+  background: linear-gradient(90deg, #1e293b 0%, #1e3a8a 100%);
+  color: #e2e8f0;
+  border: 1px solid #1e3a8a;
+  border-radius: var(--bi-radius);
+  padding: 8px 14px;
+  font-size: 11.5px;
+  margin-bottom: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.10);
+}
+.coverage-bar strong { color: #fbbf24; }
+.coverage-bar code {
+  background: rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 11px;
+}
+
+/* Slicer Ribbon (High-Contrast Command Filter Bar) */
 .slicer-bar {
   background: var(--bi-surface);
-  border: 1px solid var(--bi-border);
+  border: 1px solid #c7d4e5;
+  border-left: 4px solid var(--bi-accent);
   border-radius: var(--bi-radius);
-  padding: 8px 12px;
-  margin-bottom: 12px;
+  padding: 9px 14px;
+  margin-bottom: 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -207,94 +278,158 @@ main.bi-main {
   box-shadow: var(--bi-shadow);
 }
 .slicer-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.slicer-label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--bi-muted); }
-.view-tabs { display: inline-flex; background: var(--bi-bg); border: 1px solid var(--bi-border); border-radius: var(--bi-radius-sm); padding: 2px; gap: 2px; flex-wrap: wrap; }
+.slicer-label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #334155; }
+.view-tabs {
+  display: inline-flex;
+  background: #edf2f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 3px;
+  gap: 3px;
+  flex-wrap: wrap;
+}
 .view-tab {
   background: transparent;
-  color: var(--bi-muted);
+  color: #475569;
   border: 0;
-  border-radius: 3px;
-  padding: 4px 10px;
+  border-radius: 4px;
+  padding: 5px 11px;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.12s ease, color 0.12s ease;
+  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
 }
-.view-tab:hover { background: #e2e8f0; color: var(--bi-text); }
-.view-tab.active { background: var(--bi-surface); color: var(--bi-accent); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08); }
-
-/* Coverage / Context Strip */
-.coverage-bar {
-  background: var(--bi-accent-soft);
-  color: #1e3a8a;
-  border: 1px solid var(--bi-accent-border);
-  border-radius: var(--bi-radius-sm);
-  padding: 6px 12px;
-  font-size: 11.5px;
-  margin-bottom: 12px;
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
+.view-tab:hover { background: #dbe4f0; color: var(--bi-text); }
+.view-tab.active {
+  background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%);
+  color: #ffffff;
+  box-shadow: 0 2px 5px rgba(29, 78, 216, 0.30);
 }
 
-/* KPI Grids & Power BI Tiles */
+/* KPI Grids & Separated Panel Cards */
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(176px, 1fr));
-  gap: 10px;
-  margin-bottom: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(178px, 1fr));
+  gap: 11px;
+  margin-bottom: 14px;
 }
 .two-col {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
-  gap: 12px;
-  margin-bottom: 12px;
+  gap: 14px;
+  margin-bottom: 14px;
 }
 .card {
   background: var(--bi-surface);
   border: 1px solid var(--bi-border);
   border-radius: var(--bi-radius);
-  padding: 13px 15px;
+  padding: 15px 17px;
   box-shadow: var(--bi-shadow);
-  margin-bottom: 12px;
+  margin-bottom: 14px;
 }
 .two-col .card, .grid .card { margin-bottom: 0; }
+
+/* Distinct Separated Card Header Band */
 .card-head {
+  margin: -15px -17px 14px -17px;
+  padding: 11px 17px 10px 20px;
+  background: var(--bi-header-tint);
+  border-bottom: 1px solid #d5dfec;
+  border-radius: var(--bi-radius) var(--bi-radius) 0 0;
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  margin-bottom: 9px;
+  position: relative;
 }
-.card h3 { margin: 0; font-size: 13.5px; font-weight: 700; color: var(--bi-text); letter-spacing: -0.01em; }
+.card-head::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 4px;
+  border-radius: 0 3px 3px 0;
+  background: var(--bi-accent-bright);
+}
+#incrementalitySection .card:first-child .card-head::before { background: var(--bi-good); }
+#week21Section .card-head::before { background: var(--bi-danger); }
+#aiAnalystSection .card-head::before { background: #6366f1; }
+#restaurantSection .card-head::before { background: var(--bi-brand); }
+.card h3 { margin: 0; font-size: 13.5px; font-weight: 700; color: #0f172a; letter-spacing: -0.01em; }
 .card-sub { font-size: 11.5px; color: var(--bi-muted); margin-top: 2px; }
 
+/* Multi-Tonal KPI Tiles */
 .kpi-tile {
-  background: var(--bi-surface);
-  border: 1px solid var(--bi-border);
-  border-top: 3px solid var(--bi-accent);
+  background: linear-gradient(180deg, #f5f9ff 0%, #ffffff 52%);
+  border: 1px solid #cdd9ea;
+  border-top: 3.5px solid var(--bi-accent-bright);
   border-radius: var(--bi-radius);
   padding: 12px 14px;
   box-shadow: var(--bi-shadow);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  min-height: 96px;
+  min-height: 98px;
+  min-width: 0;
+  overflow: hidden;
   transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
 }
+#restKpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .kpi-tile:hover {
-  transform: translateY(-1.5px);
+  transform: translateY(-2px);
   box-shadow: var(--bi-shadow-hover);
-  border-color: var(--bi-border-strong);
+  border-color: #93b4e0;
 }
-.kpi-tile.tone-good { border-top-color: var(--bi-good); }
-.kpi-tile.tone-warn { border-top-color: #d97706; }
-.kpi-tile.tone-danger { border-top-color: var(--bi-danger); }
-.kpi-tile.tone-slate { border-top-color: #475569; }
+.kpi-tile.tone-good {
+  background: linear-gradient(180deg, #ecfdf5 0%, #ffffff 56%);
+  border-color: #bbf7d0;
+  border-top-color: var(--bi-good);
+}
+.kpi-tile.tone-warn {
+  background: linear-gradient(180deg, #fffbeb 0%, #ffffff 58%);
+  border-color: #fde68a;
+  border-top-color: #d97706;
+}
+.kpi-tile.tone-warn .val { color: #9a3412; }
+.kpi-tile.tone-danger {
+  background: linear-gradient(180deg, #fff1f2 0%, #ffffff 58%);
+  border-color: #fecdd3;
+  border-top-color: var(--bi-danger);
+}
+.kpi-tile.tone-slate {
+  background: linear-gradient(180deg, #f1f5f9 0%, #ffffff 58%);
+  border-color: #cbd5e1;
+  border-top-color: #475569;
+}
+/* Featured Hero North-Star KPI Tile (Deep Emerald-Teal Contrast Card) */
+.kpi-tile.tone-hero {
+  background: linear-gradient(135deg, #064e3b 0%, #0f766e 100%);
+  border: 1px solid #047857;
+  border-top: 3.5px solid #34d399;
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(5, 150, 105, 0.24);
+}
+.kpi-tile.tone-hero:hover {
+  box-shadow: 0 8px 22px rgba(5, 150, 105, 0.34);
+  border-color: #34d399;
+}
+.kpi-tile.tone-hero .label { color: #a7f3d0; }
+.kpi-tile.tone-hero .val { color: #ffffff; }
+.kpi-tile.tone-hero .sub-note { color: #d1fae5; }
+.kpi-tile.tone-hero .kpi-info-btn {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.3);
+  color: #ecfdf5;
+}
+.kpi-tile.tone-hero .kpi-info-btn:hover {
+  background: rgba(255, 255, 255, 0.26);
+  color: #ffffff;
+}
 .kpi-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
-.kpi-mid { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; margin-top: 5px; }
+.kpi-mid { display: flex; flex-direction: column; gap: 4px; margin-top: 5px; min-width: 0; }
+.kpi-spark { width: 100%; height: 22px; overflow: hidden; }
 .kpi-info-btn {
   display: inline-flex;
   align-items: center;
@@ -503,29 +638,31 @@ button:disabled, input:disabled, select:disabled { opacity: 0.55; cursor: not-al
 .control-group { display: flex; flex-direction: column; gap: 3px; }
 .control-label { font-size: 11px; color: var(--bi-muted); font-weight: 600; }
 
-/* Tables with Sticky Headers, Sort Indicators & Data Bars */
-.table-scroll { max-height: 440px; overflow: auto; border: 1px solid var(--bi-border); border-radius: var(--bi-radius-sm); }
+/* Tables with Separated Dark-Slate Headers, Zebra Contrast & Data Bars */
+.table-scroll { max-height: 440px; overflow: auto; border: 1px solid #cbd5e1; border-radius: var(--bi-radius-sm); box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.03); }
 table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
-th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--bi-border); white-space: nowrap; }
+th, td { text-align: left; padding: 8px 11px; border-bottom: 1px solid #e2e8f0; white-space: nowrap; }
 th {
-  background: var(--bi-surface-alt);
+  background: #1e293b;
   font-weight: 700;
-  color: var(--bi-muted);
+  color: #e2e8f0;
   font-size: 10.5px;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   position: sticky;
   top: 0;
   z-index: 2;
+  border-bottom: 2px solid #0f172a;
 }
-th.sortable { cursor: pointer; user-select: none; }
-th.sortable:hover { color: var(--bi-accent); background: #eff6ff; }
-tr:hover td { background: #f8fafc; }
-tr.row-highlight td { background: var(--bi-accent-soft); font-weight: 600; }
+th.sortable { cursor: pointer; user-select: none; transition: background 0.12s ease, color 0.12s ease; }
+th.sortable:hover { color: #93c5fd; background: #0f172a; }
+tr:nth-child(even) td { background: #f8fafc; }
+tr:hover td { background: #eff6ff; }
+tr.row-highlight td { background: #dbeafe; font-weight: 600; }
 .num { text-align: right; }
 .cell-bar-wrap { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
-.cell-bar-track { width: 62px; height: 6px; background: #e2e8f0; border-radius: 3px; overflow: hidden; flex-shrink: 0; }
-.cell-bar-fill { height: 100%; background: var(--bi-accent); border-radius: 3px; }
+.cell-bar-track { width: 64px; height: 7px; background: #e2e8f0; border-radius: 4px; overflow: hidden; flex-shrink: 0; }
+.cell-bar-fill { height: 100%; background: linear-gradient(90deg, #1d4ed8, #3b82f6); border-radius: 4px; }
 
 /* Progress Bars */
 .bar-row { display: flex; align-items: center; gap: 8px; margin: 5px 0; font-size: 12px; font-variant-numeric: tabular-nums; padding: 2px 4px; border-radius: 3px; transition: background 0.1s ease; }
@@ -580,6 +717,7 @@ svg { overflow: visible; display: block; }
   .bi-layout { flex-direction: column; }
   aside#sidebar { position: static; width: 100%; height: auto; border-right: 0; border-bottom: 1px solid #020617; }
   .two-col { grid-template-columns: 1fr; }
+  #restKpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   main.bi-main { padding: 12px 12px 28px; }
 }
 """
@@ -589,10 +727,14 @@ SHARED_TOOLTIP_JS: Final[str] = """
 function biSparkline(vals, color) {
   const nums = (vals || []).map(Number).filter(Number.isFinite);
   if (nums.length < 2) return '';
-  const w = 74, h = 22, min = Math.min(...nums), max = Math.max(...nums), span = (max - min) || 1;
-  const pts = nums.map((v, i) => ((i / (nums.length - 1)) * w).toFixed(1) + ',' + (h - 2 - ((v - min) / span) * (h - 4)).toFixed(1)).join(' ');
-  return '<svg width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" aria-hidden="true">'
-    + '<polyline fill="none" stroke="' + (color || '#0078d4') + '" stroke-width="1.8" points="' + pts + '"/></svg>';
+  const w = 120, h = 22, min = Math.min(...nums), max = Math.max(...nums), span = (max - min) || 1;
+  const coords = nums.map((v, i) => [((i / (nums.length - 1)) * (w - 4) + 2), (h - 3 - ((v - min) / span) * (h - 6))]);
+  const pts = coords.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+  const areaPts = '2,' + (h - 2) + ' ' + pts + ' ' + (w - 2) + ',' + (h - 2);
+  const stroke = color || '#2563eb';
+  return '<div class="kpi-spark"><svg width="100%" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" aria-hidden="true">'
+    + '<polygon fill="' + stroke + '" fill-opacity="0.14" points="' + areaPts + '"/>'
+    + '<polyline fill="none" stroke="' + stroke + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" points="' + pts + '"/></svg></div>';
 }
 (function(){
   if (typeof window === 'undefined' || typeof document === 'undefined' || typeof document.createElement !== 'function' || !document.body) return;
@@ -690,7 +832,7 @@ def _render_sidebar(active: str, is_home: bool = False) -> str:
         + "</nav>"
         "</div>"
         '<div class="nav-footer">'
-        '<a href="/executive-readout.pdf" target="_blank" rel="noopener" class="nav-item">Executive Readout PDF (2p)</a>'
+        '<a href="/executive-readout.pdf" target="_blank" rel="noopener" class="nav-item">Executive Readout PDF</a>'
         '<div class="nav-note">Tomato Boost Analytics &bull; 6 Apr &ndash; 4 Oct 2026</div>'
         "</div>"
         "</aside>"
@@ -720,7 +862,7 @@ def render_main_dashboard_html() -> str:
         <div id="hdrLinks" class="topbar-actions">
           <a href="/budget-optimizer" class="top-btn">Budget Optimizer</a>
           <a href="/forecast-uncertainty" class="top-btn">Forecast &amp; Uncertainty</a>
-          <a href="/executive-readout.pdf" aria-label="Open two-page Executive Readout PDF" target="_blank" rel="noopener" class="top-btn primary">Executive Readout PDF (2p)</a>
+          <a href="/executive-readout.pdf" aria-label="Open two-page Executive Readout PDF" target="_blank" rel="noopener" class="top-btn primary">Executive Readout PDF</a>
         </div>
       </header>
       <main class="bi-main">
@@ -994,7 +1136,7 @@ __SHARED_TOOLTIP_JS__
           markers += `<line x1="${cx.toFixed(1)}" y1="${padT - 6}" x2="${cx.toFixed(1)}" y2="${padT + plotH}" stroke="${mCol}" stroke-dasharray="3,3" stroke-width="1.2" opacity="0.7"/>` +
                      `<text x="${cx.toFixed(1)}" y="${padT - 10}" text-anchor="middle" font-size="9.5" font-weight="700" fill="${mCol}">${mLbl}</text>`;
         }
-        const fill = r.week_num === 21 ? '#a4262c' : (r.week_num >= 17 ? '#0078d4' : (r.week_num >= 9 ? '#50a6f5' : '#b3b0ad'));
+        const fill = r.week_num === 21 ? 'url(#gradDanger)' : (r.week_num >= 17 ? 'url(#gradFull)' : (r.week_num >= 9 ? 'url(#gradWave1)' : 'url(#gradPre)'));
         const tip = `<div class="tt-title">Week ${r.week_num} (${esc(r.week_start)} to ${esc(r.week_end)})</div>` +
                     `<div class="tt-row"><span class="tt-k">Delivered GMV</span><span class="tt-v">₹${Number(r.gmv||0).toLocaleString()}</span></div>` +
                     `<div class="tt-row"><span class="tt-k">Delivered Orders</span><span class="tt-v">${Number(r.delivered_orders||0).toLocaleString()}</span></div>` +
@@ -1009,16 +1151,23 @@ __SHARED_TOOLTIP_JS__
       const legendHtml =
         `<div class="chart-legend">` +
         `<span class="legend-item"><strong>Peak:</strong> ${esc(fmt(maxV))}</span>` +
-        `<span class="legend-item"><span class="legend-swatch" style="background:#b3b0ad;"></span>Pre-Boost (W1–W8)</span>` +
-        `<span class="legend-item"><span class="legend-swatch" style="background:#50a6f5;"></span>Wave 1 (W9–W16)</span>` +
-        `<span class="legend-item"><span class="legend-swatch" style="background:#0078d4;"></span>Full Rollout (W17–W26)</span>` +
-        `<span class="legend-item"><span class="legend-swatch" style="background:#a4262c;"></span>W21 Kolkata Incident</span>` +
+        `<span class="legend-item"><span class="legend-swatch" style="background:#94a3b8;"></span>Pre-Boost (W1–W8)</span>` +
+        `<span class="legend-item"><span class="legend-swatch" style="background:#0284c7;"></span>Wave 1 (W9–W16)</span>` +
+        `<span class="legend-item"><span class="legend-swatch" style="background:#1d4ed8;"></span>Full Rollout (W17–W26)</span>` +
+        `<span class="legend-item"><span class="legend-swatch" style="background:#e11d48;"></span>W21 Kolkata Incident</span>` +
         `<span class="legend-item"><span class="legend-line" style="background:#0f172a;"></span>3-Week Moving Avg</span>` +
         `</div>`;
+      const defs =
+        `<defs>` +
+        `<linearGradient id="gradPre" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#94a3b8"/><stop offset="100%" stop-color="#cbd5e1"/></linearGradient>` +
+        `<linearGradient id="gradWave1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#0284c7"/></linearGradient>` +
+        `<linearGradient id="gradFull" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#2563eb"/><stop offset="100%" stop-color="#1e40af"/></linearGradient>` +
+        `<linearGradient id="gradDanger" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f43f5e"/><stop offset="100%" stop-color="#9f1239"/></linearGradient>` +
+        `</defs>`;
       document.getElementById('weeklyTrendChart').innerHTML =
         legendHtml +
-        `<svg role="img" aria-label="Weekly performance trend" viewBox="0 0 ${w} ${h}" style="width:100%;height:auto;">` +
-        grid + markers + rects + maLine + `</svg>`;
+        `<svg role="img" aria-label="Weekly performance trend" viewBox="0 0 ${w} ${h}" style="width:100%;height:auto;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:4px 0;">` +
+        defs + grid + markers + rects + maLine + `</svg>`;
     }
 
     function renderRoasComparison(rc) {
@@ -1041,20 +1190,24 @@ __SHARED_TOOLTIP_JS__
         `<text x="${sx(t)}" y="126" text-anchor="middle" font-size="10" fill="#605e5c">${t.toFixed(1)}x</text>`
       ).join('');
       const svg =
-        `<svg role="img" aria-label="Attributed vs Causal iROAS with 95% CI" viewBox="0 0 ${w} 138" style="width:100%;height:auto;background:#faf9f8;border:1px solid #e1dfdd;border-radius:4px;">` +
+        `<svg role="img" aria-label="Attributed vs Causal iROAS with 95% CI" viewBox="0 0 ${w} 138" style="width:100%;height:auto;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;">` +
+        `<defs>` +
+        `<linearGradient id="gradAttr" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#b45309"/></linearGradient>` +
+        `<linearGradient id="gradCaus" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#10b981"/><stop offset="100%" stop-color="#047857"/></linearGradient>` +
+        `</defs>` +
         ticks +
-        `<text x="${sx(1.0)}" y="15" text-anchor="middle" font-size="10" font-weight="700" fill="#605e5c">1.0x Break-even</text>` +
+        `<text x="${sx(1.0)}" y="15" text-anchor="middle" font-size="10" font-weight="700" fill="#475569">1.0x Break-even</text>` +
         `<g class="svg-hit" data-tip="${escAttr(attrTip)}">` +
-        `<text x="${x0 - 10}" y="48" text-anchor="end" font-size="11.5" font-weight="600" fill="#323130">Attributed (Sales)</text>` +
-        `<rect x="${x0}" y="33" width="${(attr.value/maxX)*barW}" height="22" rx="3" fill="#d97706"/>` +
+        `<text x="${x0 - 10}" y="48" text-anchor="end" font-size="11.5" font-weight="600" fill="#1e293b">Attributed (Sales)</text>` +
+        `<rect x="${x0}" y="33" width="${(attr.value/maxX)*barW}" height="22" rx="4" fill="url(#gradAttr)"/>` +
         `<text x="${sx(attr.value) + 7}" y="48" font-size="12" font-weight="700" fill="#9a3412">${attr.value.toFixed(2)}x</text></g>` +
         `<g class="svg-hit" data-tip="${escAttr(causTip)}">` +
-        `<text x="${x0 - 10}" y="92" text-anchor="end" font-size="11.5" font-weight="600" fill="#323130">Causal iROAS (DiD)</text>` +
-        `<rect x="${x0}" y="77" width="${(caus.value/maxX)*barW}" height="22" rx="3" fill="#107c10"/>` +
-        `<line x1="${sx(ciR[0])}" y1="88" x2="${sx(ciR[1])}" y2="88" stroke="#052e16" stroke-width="2.5"/>` +
-        `<line x1="${sx(ciR[0])}" y1="81" x2="${sx(ciR[0])}" y2="95" stroke="#052e16" stroke-width="2.5"/>` +
-        `<line x1="${sx(ciR[1])}" y1="81" x2="${sx(ciR[1])}" y2="95" stroke="#052e16" stroke-width="2.5"/>` +
-        `<text x="${sx(ciR[1]) + 8}" y="92" font-size="11" font-weight="700" fill="#107c10">${caus.value.toFixed(2)}x (CI ${ciR[0].toFixed(2)}–${ciR[1].toFixed(2)}x)</text></g>` +
+        `<text x="${x0 - 10}" y="92" text-anchor="end" font-size="11.5" font-weight="600" fill="#1e293b">Causal iROAS (DiD)</text>` +
+        `<rect x="${x0}" y="77" width="${(caus.value/maxX)*barW}" height="22" rx="4" fill="url(#gradCaus)"/>` +
+        `<line x1="${sx(ciR[0])}" y1="88" x2="${sx(ciR[1])}" y2="88" stroke="#064e3b" stroke-width="2.5"/>` +
+        `<line x1="${sx(ciR[0])}" y1="81" x2="${sx(ciR[0])}" y2="95" stroke="#064e3b" stroke-width="2.5"/>` +
+        `<line x1="${sx(ciR[1])}" y1="81" x2="${sx(ciR[1])}" y2="95" stroke="#064e3b" stroke-width="2.5"/>` +
+        `<text x="${sx(ciR[1]) + 8}" y="92" font-size="11" font-weight="700" fill="#047857">${caus.value.toFixed(2)}x (CI ${ciR[0].toFixed(2)}–${ciR[1].toFixed(2)}x)</text></g>` +
         `</svg>`;
       document.getElementById('roasComparePanel').innerHTML =
         svg +
@@ -1126,12 +1279,17 @@ __SHARED_TOOLTIP_JS__
                `<span style="width:128px;text-align:right;font-weight:600;color:${col};">${fmtSignedInr(val)} (${Number(x.share_of_drop_pct).toFixed(1)}%)</span></div>`;
       }).join('');
       document.getElementById('week21Panel').innerHTML =
-        `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;font-size:12.5px;line-height:1.55;">` +
-        `<div style="background:#f8fafc;border:1px solid #e2e8f0;border-left:3px solid #be123c;border-radius:4px;padding:10px 13px;">` +
-        `<strong>Observed Anomaly (${esc(w21.city)}, Week 21: 24–30 Aug 2026)</strong><br/>` +
-        `Week-20 GMV: <strong>₹${w21.week_20_gmv.toLocaleString()}</strong> &rarr; Week-21 GMV: <strong>₹${w21.week_21_gmv.toLocaleString()}</strong> (<strong class="danger">${fmtSignedInr(w21.total_change_inr)} / ${w21.total_change_pct}% WoW</strong>).<br/>` +
-        `Isolated segment: <strong>Android v7.4.0 &times; UPI</strong> failed <strong>${w21.android_740_upi_failures}/${w21.android_740_upi_attempts}</strong> attempts (<strong>${w21.android_740_upi_fail_rate_pct}%</strong> vs <strong>${w21.baseline_w20_upi_fail_rate_pct}%</strong> W20 baseline &rarr; ${w21.excess_failures} excess failures, <strong>~₹${w21.estimated_lost_gmv_inr.toLocaleString()}</strong> direct lost GMV). Resolved 2026-08-30 on Android v7.4.1.</div>` +
-        `<div><div class="label" style="margin-bottom:6px;">Exact LMDI Factor Contributions (INR &amp; Share of Drop)</div>${lmdiBars}</div></div>`;
+        `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px;align-items:stretch;font-size:12.5px;line-height:1.5;">` +
+        `<div style="background:#f8fafc;border:1px solid #e2e8f0;border-left:3px solid #be123c;border-radius:6px;padding:12px 15px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;">` +
+        `<div style="font-weight:700;color:#0f172a;font-size:13px;">Observed Anomaly (${esc(w21.city)}, Week 21: 24–30 Aug 2026)</div>` +
+        `<div>Week-20 GMV: <strong>₹${w21.week_20_gmv.toLocaleString()}</strong> &rarr; Week-21 GMV: <strong>₹${w21.week_21_gmv.toLocaleString()}</strong> (<strong class="danger">${fmtSignedInr(w21.total_change_inr)} / ${w21.total_change_pct}% WoW</strong>).</div>` +
+        `<div>Isolated segment: <strong>Android v7.4.0 &times; UPI</strong> failed <strong>${w21.android_740_upi_failures}/${w21.android_740_upi_attempts}</strong> attempts (<strong>${w21.android_740_upi_fail_rate_pct}%</strong> vs <strong>${w21.baseline_w20_upi_fail_rate_pct}%</strong> W20 baseline &rarr; ${w21.excess_failures} excess failures).</div>` +
+        `<div style="color:#475569;">Direct estimated impact: <strong style="color:#0f172a;">~₹${w21.estimated_lost_gmv_inr.toLocaleString()}</strong> lost GMV &bull; Resolved 2026-08-30 on Android v7.4.1.</div>` +
+        `</div>` +
+        `<div style="display:flex;flex-direction:column;justify-content:space-between;padding:2px 0;">` +
+        `<div class="label" style="margin-bottom:8px;">Exact LMDI Factor Contributions (INR &amp; Share of Drop)</div>` +
+        `<div style="display:flex;flex-direction:column;gap:8px;flex:1;justify-content:space-between;">${lmdiBars}</div>` +
+        `</div></div>`;
     }
 
     function sortCityBy(col) {
@@ -1253,16 +1411,16 @@ __SHARED_TOOLTIP_JS__
           ? `<span class="badge blue" style="margin:0;">Boost ${esc(r.campaign_id)}</span> ${esc(r.campaign_start_date)} to ${esc(r.campaign_end_date)} (budget ₹${r.daily_budget_inr.toLocaleString()}/day)`
           : '<span class="badge neutral" style="margin:0;">No Boost campaign run during period</span>');
       document.getElementById('restKpis').innerHTML = [
-        ['Ad Spend', '₹' + m.ad_spend.toLocaleString(), ''],
-        ['Impressions', m.impressions.toLocaleString(), ''],
-        ['Clicks', m.clicks.toLocaleString(), ''],
+        ['Ad Spend', '₹' + m.ad_spend.toLocaleString(), '', 'Boost campaign spend'],
+        ['Impressions', m.impressions.toLocaleString(), '', 'Total served impressions'],
+        ['Clicks', m.clicks.toLocaleString(), '', 'Total billed clicks'],
         ['Delivered Orders', m.orders.toLocaleString(), '', `${m.total_order_attempts.toLocaleString()} total attempts`],
-        ['Delivered GMV', '₹' + m.gmv.toLocaleString(), 'tone-good'],
-        ['CTR (Served)', fmtPct(m.ctr), ''],
-        ['Conversion Rate (24h)', fmtPct(m.conversion_rate), ''],
-        ['Attributed ROAS (24h)', fmtRoas(m.attributed_roas), m.attributed_roas !== null ? 'tone-warn' : '']
+        ['Delivered GMV', '₹' + m.gmv.toLocaleString(), 'tone-good', 'Completed orders only'],
+        ['CTR (Served)', fmtPct(m.ctr), '', 'Clicks / served impr.'],
+        ['Conversion Rate (24h)', fmtPct(m.conversion_rate), '', 'Attr. orders / clicks'],
+        ['Attributed ROAS (24h)', fmtRoas(m.attributed_roas), m.attributed_roas !== null ? 'tone-warn' : '', 'Attr. GMV / ad spend']
       ].map(([l,v,tone,sub]) =>
-        `<div class="kpi-tile ${tone||''}"><div class="label">${l}</div><div class="val" style="font-size:19px;">${v}</div>${sub ? `<div class="sub-note">${sub}</div>` : ''}</div>`
+        `<div class="kpi-tile ${tone||''}"><div class="label">${l}</div><div class="val" style="font-size:19px;margin-top:6px;">${v}</div><div class="sub-note">${sub}</div></div>`
       ).join('');
 
       if (Array.isArray(data.weekly) && data.weekly.length) {
@@ -1323,7 +1481,7 @@ __SHARED_TOOLTIP_JS__
          '<div class="tt-title">Campaign Budget Utilization</div><div class="tt-row"><span class="tt-k">Numerator</span><span class="tt-v">In-flight spend (₹7.77M)</span></div><div class="tt-row"><span class="tt-k">Denominator</span><span class="tt-v">Scheduled budget (₹21.40M)</span></div>'],
         ['Attributed ROAS (Sales)', k.attributed_roas.toFixed(2) + 'x', 'tone-warn', '24h last-click descriptive (D-010)', spRoas,
          '<div class="tt-title">Attributed ROAS (Descriptive)</div><div class="tt-row"><span class="tt-k">Policy</span><span class="tt-v">24h Last-Click (D-003/D-012)</span></div><div class="tt-row"><span class="tt-k">Caveat</span><span class="tt-v">Includes organic baseline orders</span></div>'],
-        ['Causal Incremental ROAS', k.incremental_roas.toFixed(2) + 'x', 'tone-good', `95% CI: ${k.incremental_roas_ci_95[0].toFixed(2)}–${k.incremental_roas_ci_95[1].toFixed(2)}x (D-016)`, '',
+        ['Causal Incremental ROAS', k.incremental_roas.toFixed(2) + 'x', 'tone-hero', `95% CI: ${k.incremental_roas_ci_95[0].toFixed(2)}–${k.incremental_roas_ci_95[1].toFixed(2)}x (D-016)`, '',
          '<div class="tt-title">Causal Incremental ROAS (CS-DiD)</div><div class="tt-row"><span class="tt-k">Estimator</span><span class="tt-v">Callaway–Sant&#39;Anna ATT(g,t)</span></div><div class="tt-row"><span class="tt-k">Primary SE</span><span class="tt-v">Restaurant-clustered (N=1,080)</span></div>'],
         ['Incremental GMV', '₹' + Math.round(k.incremental_gmv).toLocaleString(), 'tone-good', "Callaway–Sant'Anna DiD", spGmv,
          '<div class="tt-title">Causal Incremental GMV</div><div class="tt-row"><span class="tt-k">Basis</span><span class="tt-v">5,089 treated post unit-weeks</span></div><div class="tt-row"><span class="tt-k">Definition</span><span class="tt-v">Delivered GMV (D-001)</span></div>'],
@@ -1560,7 +1718,7 @@ def _render_subpage_shell(
         f'<span class="subtitle">{_esc_html(section_subtitle)}</span></div>'
         '<div class="topbar-actions">'
         '<a href="/" class="top-btn">Executive Overview</a>'
-        '<a href="/executive-readout.pdf" target="_blank" rel="noopener" class="top-btn primary">Executive Readout PDF (2p)</a>'
+        '<a href="/executive-readout.pdf" target="_blank" rel="noopener" class="top-btn primary">Executive Readout PDF</a>'
         "</div></header>"
         f'<main class="bi-main">{content_html}</main>'
         "</div></div>"
@@ -1727,7 +1885,7 @@ function renderKPIs(k){
      '<div class="tt-title">Proposed Allocation</div><div class="tt-row"><span class="tt-k">Solver</span><span class="tt-v">Constrained water-filling</span></div>'],
     ['Est. Incr. GMV (Current)', fmtInr(k.est_incremental_gmv_current), 'tone-slate', 'Evaluated at scheduled flight proxy',
      '<div class="tt-title">Baseline Scenario GMV</div><div class="tt-row"><span class="tt-k">Basis</span><span class="tt-v">Portfolio-deflated (delta ~0.32x)</span></div>'],
-    ['Est. Incr. GMV (Proposed)', fmtInr(k.est_incremental_gmv_proposed), liftTone, 'Lift: ' + (k.est_incremental_gmv_lift >= 0 ? '+' : '') + fmtInr(k.est_incremental_gmv_lift),
+    ['Est. Incr. GMV (Proposed)', fmtInr(k.est_incremental_gmv_proposed), k.est_incremental_gmv_lift >= 0 ? 'tone-hero' : 'tone-danger', 'Lift: ' + (k.est_incremental_gmv_lift >= 0 ? '+' : '') + fmtInr(k.est_incremental_gmv_lift),
      '<div class="tt-title">Proposed Scenario GMV</div><div class="tt-row"><span class="tt-k">95% Band</span><span class="tt-v">' + fmtInr(k.est_incremental_gmv_ci_low) + ' \u2013 ' + fmtInr(k.est_incremental_gmv_ci_high) + '</span></div>'],
     ['Expected Incr. ROAS', fmtRoas(k.expected_incremental_roas), 'tone-good', '95% range: ' + fmtRoas(k.expected_incremental_roas_ci[0]) + '\u2013' + fmtRoas(k.expected_incremental_roas_ci[1]),
      '<div class="tt-title">Expected Incremental ROAS</div><div class="tt-row"><span class="tt-k">Note</span><span class="tt-v">Lower than realized 0.98x due to scaling to flight budget</span></div>'],
@@ -2073,7 +2231,7 @@ function renderKPIs(data){
      '<div class="tt-title">Latest Observed Actual</div><div class="tt-row"><span class="tt-k">Target</span><span class="tt-v">' + esc(data.target_label) + '</span></div><div class="tt-row"><span class="tt-k">Series Span</span><span class="tt-v">' + esc(data.series_start_date || '') + ' to ' + esc(data.series_end_date || '') + '</span></div>'],
     ['Next-Period Forecast', fmtTarget(data.forecast_next_period, t), 'tone-warn', 'Week ' + (data.last_actual_week + 1), '',
      '<div class="tt-title">1-Step-Ahead Forecast</div><div class="tt-row"><span class="tt-k">Type</span><span class="tt-v">Descriptive extrapolation</span></div>'],
-    ['Horizon-End Forecast', fmtTarget(data.forecast_horizon_end, t), dirTone, 'Week ' + (data.last_actual_week + data.horizon), '',
+    ['Horizon-End Forecast', fmtTarget(data.forecast_horizon_end, t), 'tone-hero', 'Week ' + (data.last_actual_week + data.horizon), '',
      '<div class="tt-title">Horizon-End Forecast</div><div class="tt-row"><span class="tt-k">95% PI Width</span><span class="tt-v">' + esc(fmtTarget(data.uncertainty.pi_95_width_at_h, t)) + '</span></div>'],
     ['Trajectory', data.forecast_direction.charAt(0).toUpperCase() + data.forecast_direction.slice(1), dirTone, 'Over ' + data.horizon + '-week horizon', '',
      '<div class="tt-title">Forecast Trajectory</div><div class="tt-row"><span class="tt-k">Basis</span><span class="tt-v">Horizon-end vs. latest actual</span></div>'],
