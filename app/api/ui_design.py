@@ -670,14 +670,264 @@ tr.row-highlight td { background: #dbeafe; font-weight: 600; }
 .bar-track { flex: 1; background: #e2e8f0; height: 8px; border-radius: 3px; overflow: hidden; }
 .bar-fill { height: 100%; border-radius: 3px; background: var(--bi-accent); }
 
-/* AI Analyst Conversation */
-.ask-input-zone { background: var(--bi-surface-alt); border: 1px solid var(--bi-border); border-radius: var(--bi-radius-sm); padding: 9px 11px; }
-.ask-answer-zone { background: var(--bi-surface-alt); border: 1px solid var(--bi-border); border-radius: var(--bi-radius-sm); padding: 11px 13px; margin-top: 10px; display: none; }
-.conv-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 9px; padding-bottom: 7px; border-bottom: 1px solid var(--bi-border); font-size: 11.5px; color: var(--bi-muted); }
-.conv-exchange { background: #ffffff; border: 1px solid var(--bi-border); border-left: 3px solid var(--bi-accent); border-radius: var(--bi-radius-sm); padding: 11px 13px; margin-bottom: 10px; }
-.conv-exchange.is-followup { border-left-color: #6366f1; }
-.conv-q { font-size: 12.5px; color: var(--bi-text); background: var(--bi-surface-alt); border: 1px solid var(--bi-border); border-radius: var(--bi-radius-sm); padding: 6px 9px; margin-bottom: 7px; }
-.followup-zone { background: var(--bi-surface-alt); border: 1px dashed var(--bi-border-strong); border-radius: var(--bi-radius-sm); padding: 9px 11px; margin-top: 9px; display: none; }
+/* AI Analyst Chatbot Experience */
+#aiAnalystSection .card-head {
+  background: linear-gradient(118deg, #0f172a 0%, #1e1b4b 55%, #312e81 100%);
+  border-bottom: 1px solid #312e81;
+  color: #ffffff;
+  padding: 13px 18px;
+}
+#aiAnalystSection .card-head::before { background: linear-gradient(180deg, #818cf8, #f97316); }
+#aiAnalystSection .card-head h3 { color: #ffffff; font-size: 14.5px; display: flex; align-items: center; gap: 8px; }
+#aiAnalystSection .card-head .card-sub { color: #c7d2fe; }
+#aiAnalystSection #analystModeBadge {
+  background: rgba(255, 255, 255, 0.12);
+  color: #e0e7ff;
+  border: 1px solid rgba(199, 210, 254, 0.28);
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+.chat-head-left { display: flex; align-items: center; gap: 12px; }
+.chat-bot-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #4f46e5 0%, #2563eb 60%, #06b6d4 100%);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 3px 10px rgba(79, 70, 229, 0.38);
+  font-weight: 800;
+  font-size: 12px;
+}
+.chat-bot-avatar.sm { width: 28px; height: 28px; border-radius: 8px; font-size: 11px; margin-top: 2px; }
+.chat-user-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #0f172a, #334155);
+  color: #f8fafc;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 700;
+  margin-top: 2px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.18);
+}
+.chat-online-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(110, 231, 183, 0.3);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.chat-online-dot::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 6px #34d399;
+}
+.chat-shell {
+  background: linear-gradient(180deg, #f1f5fb 0%, #f8fafc 100%);
+  border: 1px solid #d5dfec;
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+.chat-welcome {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.chat-welcome-bubble {
+  background: #ffffff;
+  border: 1px solid #dbe4f0;
+  border-radius: 4px 16px 16px 16px;
+  padding: 10px 14px;
+  font-size: 12.5px;
+  color: #1e293b;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+  max-width: 840px;
+  line-height: 1.5;
+}
+.chat-prompts-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #64748b;
+  margin: 0 0 6px 38px;
+}
+.chat-prompts-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 12px 38px;
+  align-items: center;
+}
+.ask-quick-pill {
+  border-radius: 999px !important;
+  padding: 5px 12px !important;
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #1e293b !important;
+  font-weight: 600 !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease !important;
+}
+.ask-quick-pill:hover {
+  transform: translateY(-1px);
+  background: #eff6ff !important;
+  border-color: #60a5fa !important;
+  color: #1d4ed8 !important;
+}
+.chat-composer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #ffffff;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 999px;
+  padding: 5px 6px 5px 16px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.chat-composer:focus-within {
+  border-color: #4f46e5;
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14), 0 3px 10px rgba(15, 23, 42, 0.06);
+}
+.chat-composer input[type=text] {
+  border: 0 !important;
+  background: transparent !important;
+  padding: 6px 4px !important;
+  font-size: 13px !important;
+  box-shadow: none !important;
+}
+.chat-composer input[type=text]:focus { box-shadow: none !important; outline: none !important; }
+.chat-send-btn {
+  border-radius: 999px !important;
+  padding: 7px 16px !important;
+  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%) !important;
+  color: #ffffff !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  box-shadow: 0 2px 6px rgba(79, 70, 229, 0.28);
+}
+.chat-send-btn:hover { background: linear-gradient(135deg, #1d4ed8 0%, #4338ca 100%) !important; }
+
+.ask-input-zone { background: transparent; border: 0; padding: 0; }
+.ask-answer-zone {
+  background: transparent;
+  border: 0;
+  border-top: 1px solid #dbe4f0;
+  border-radius: 0;
+  padding: 14px 0 2px 0;
+  margin-top: 14px;
+  display: none;
+}
+.conv-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 6px 12px;
+  background: #e8eef7;
+  border-radius: 8px;
+  font-size: 11.5px;
+  color: #334155;
+}
+.conv-exchange { margin-bottom: 16px; }
+.chat-row-user {
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-start;
+  gap: 9px;
+  margin-bottom: 10px;
+}
+.chat-bubble-user {
+  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+  color: #ffffff;
+  border-radius: 16px 4px 16px 16px;
+  padding: 9px 14px;
+  max-width: 78%;
+  font-size: 13px;
+  line-height: 1.45;
+  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.22);
+}
+.chat-turn-tag {
+  display: block;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #c7d2fe;
+  margin-bottom: 2px;
+  font-weight: 700;
+}
+.chat-row-bot {
+  display: flex;
+  justify-content: flex-start;
+  align-items: flex-start;
+  gap: 10px;
+}
+.chat-bubble-bot {
+  flex: 1;
+  min-width: 0;
+  background: #ffffff;
+  border: 1px solid #d5dfec;
+  border-radius: 4px 16px 16px 16px;
+  padding: 12px 15px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+}
+.followup-zone {
+  background: #eef2ff;
+  border: 1px solid #c7d2fe;
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-top: 12px;
+  display: none;
+}
+.typing-bubble {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px 16px 16px 16px;
+  padding: 8px 14px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+  color: #334155;
+  font-size: 12.5px;
+}
+.typing-dots { display: inline-flex; gap: 3px; align-items: center; }
+.typing-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #4f46e5;
+  display: inline-block;
+  animation: chatBounce 1.2s infinite ease-in-out;
+}
+.typing-dots i:nth-child(2) { animation-delay: 0.16s; }
+.typing-dots i:nth-child(3) { animation-delay: 0.32s; }
+@keyframes chatBounce {
+  0%, 80%, 100% { transform: scale(0.65); opacity: 0.45; }
+  40% { transform: scale(1); opacity: 1; }
+}
 pre { background: #0f172a; color: #e2e8f0; padding: 11px; border-radius: var(--bi-radius-sm); overflow-x: auto; font-size: 11.5px; margin-top: 8px; }
 details.sql-inspector { margin-top: 9px; border-top: 1px solid var(--bi-border); padding-top: 7px; font-size: 12px; color: var(--bi-text-secondary); }
 details.sql-inspector summary { cursor: pointer; font-weight: 600; color: var(--bi-text); }
@@ -903,51 +1153,76 @@ def render_main_dashboard_html() -> str:
 
         <div id="aiAnalystSection" class="card" data-group="ai" style="margin-bottom:16px;">
           <div class="card-head">
-            <div>
-              <h3>AI Analyst — Read-Only Semantic Analytics</h3>
-              <div class="card-sub">Ask business questions in natural language — backed by governed metric definitions and verifiable SQL provenance.</div>
+            <div class="chat-head-left">
+              <div class="chat-bot-avatar" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z"/></svg>
+              </div>
+              <div>
+                <h3>AI Analyst — Read-Only Semantic Analytics <span class="chat-online-dot">Assistant Online</span></h3>
+                <div class="card-sub">Conversational BI assistant — answers with verified numbers, interactive charts, and executable SQL.</div>
+              </div>
             </div>
             <span id="analystModeBadge" class="badge neutral">Mode: Semantic Analytics</span>
           </div>
-          <div class="ask-input-zone">
-            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;align-items:center;">
-              <button class="pill ask-quick-pill" type="button" onclick="quickAsk('Show CTR by city')">CTR by city</button>
-              <button class="pill ask-quick-pill" type="button" onclick="quickAsk('What is the causal incremental ROAS of Boost?')">Causal iROAS (CS-DiD)</button>
-              <button class="pill ask-quick-pill" type="button" onclick="quickAsk('Why did Kolkata GMV drop in week 21?')">Kolkata Week-21 Root Cause</button>
-              <button class="pill ask-quick-pill" type="button" onclick="quickAsk('What was Boost restaurant AOV before versus after launch?')">Q9 Boost Pre/Post AOV</button>
-              <button class="pill ask-quick-pill" type="button" onclick="quickAsk('Show cost per click by city')">CPC by city</button>
-              <button class="pill ask-quick-pill" type="button" onclick="quickAsk('Show GMV by week')">Weekly GMV</button>
-              <button id="clearConvTopBtn" class="pill" type="button" onclick="clearConversation()" style="display:none;background:#fde7e9;color:#a4262c;border-color:#f1bbbc;">Clear conversation</button>
+          <div class="chat-shell">
+            <div class="ask-input-zone">
+              <div class="chat-welcome">
+                <div class="chat-bot-avatar sm" aria-hidden="true">AI</div>
+                <div class="chat-welcome-bubble">
+                  <strong>Hello! I&#39;m your Tomato Boost AI Analyst.</strong> Ask me about city CTR, causal incremental ROAS (CS-DiD), Kolkata&#39;s Week-21 anomaly, or campaign AOV — or click a suggested prompt below to start chatting.
+                </div>
+              </div>
+              <div class="chat-prompts-label">Suggested Prompts</div>
+              <div class="chat-prompts-row">
+                <button class="pill ask-quick-pill" type="button" onclick="quickAsk('Show CTR by city')">&#10024; CTR by city</button>
+                <button class="pill ask-quick-pill" type="button" onclick="quickAsk('What is the causal incremental ROAS of Boost?')">&#128200; Causal iROAS (CS-DiD)</button>
+                <button class="pill ask-quick-pill" type="button" onclick="quickAsk('Why did Kolkata GMV drop in week 21?')">&#128269; Kolkata Week-21 Root Cause</button>
+                <button class="pill ask-quick-pill" type="button" onclick="quickAsk('What was Boost restaurant AOV before versus after launch?')">&#127860; Q9 Boost Pre/Post AOV</button>
+                <button class="pill ask-quick-pill" type="button" onclick="quickAsk('Show cost per click by city')">&#128176; CPC by city</button>
+                <button class="pill ask-quick-pill" type="button" onclick="quickAsk('Show GMV by week')">&#128202; Weekly GMV</button>
+                <button id="clearConvTopBtn" class="pill" type="button" onclick="clearConversation()" style="display:none;background:#fff1f2;color:#be123c;border-color:#fecdd3;border-radius:999px;">Reset chat</button>
+              </div>
+              <div class="chat-composer">
+                <input id="q" type="text" maxlength="1000" onkeydown="if(event.key==='Enter')ask()" placeholder="Message Tomato AI Analyst… (e.g. Show CTR by city, What is the incremental ROAS?)" />
+                <button id="askSubmitBtn" class="chat-send-btn" type="button" onclick="ask()">
+                  <span>Ask</span>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                </button>
+              </div>
             </div>
-            <div class="ask" style="margin:4px 0 0 0;">
-              <input id="q" type="text" maxlength="1000" onkeydown="if(event.key==='Enter')ask()" placeholder="Ask an initial question e.g. Show CTR by city, What is the incremental ROAS?, or Why did Kolkata GMV drop in week 21?" />
-              <button id="askSubmitBtn" type="button" onclick="ask()">Ask</button>
+            <div id="askLoading" class="loading-bar" role="status" aria-live="polite" style="background:transparent;border:0;padding:8px 0 0 0;">
+              <div style="display:flex;align-items:center;gap:10px;">
+                <div class="chat-bot-avatar sm" aria-hidden="true">AI</div>
+                <div class="typing-bubble"><span class="typing-dots"><i></i><i></i><i></i></span><span>Querying governed semantic layer &amp; validating read-only SQL…</span></div>
+              </div>
             </div>
-          </div>
-          <div id="askLoading" class="loading-bar" role="status" aria-live="polite">Analyzing question against governed read-only semantic layer…</div>
-          <div id="askError" class="error-bar" role="alert"></div>
-          <div id="ansPanel" class="ask-answer-zone">
-            <div class="conv-header">
-              <span id="convContextInfo"><strong>Session Conversation</strong> (in-memory only &bull; cleared on refresh &bull; up to 4 most recent turns sent as context)</span>
-              <button id="clearConvBtn" class="pill" type="button" onclick="clearConversation()" style="background:#fde7e9;color:#a4262c;border-color:#f1bbbc;font-weight:600;">Clear conversation</button>
-            </div>
-            <div id="conversationThread">
-              <div id="ansProvenance" style="margin-bottom:6px;"></div>
-              <div id="ans" style="font-size:14px;line-height:1.5;"></div>
-              <div id="ansCaveats" style="font-size:12px;color:#4b5563;margin-top:6px;"></div>
-              <div id="askChart" style="display:none;margin-top:12px;"></div>
-              <div id="askTblWrap" style="display:none;margin-top:12px;overflow-x:auto;"><table id="askTbl"></table></div>
-              <details id="sqlDetails" class="sql-inspector" style="display:none;" open>
-                <summary>Validated Read-Only SQL &amp; Methodology Provenance</summary>
-                <div id="sqlMeta" style="font-size:11.5px;color:#605e5c;margin-top:5px;"></div>
-                <pre id="sqlbox" style="display:none;"></pre>
-              </details>
-            </div>
-            <div id="followUpZone" class="followup-zone">
-              <div class="label" style="margin-bottom:5px;">Follow-up Question (uses up to 4 recent turns &bull; retains earlier exchanges above)</div>
-              <div class="ask" style="margin:0;">
-                <input id="followUpInput" type="text" maxlength="1000" onkeydown="if(event.key==='Enter')askFollowUp()" placeholder="Ask a follow-up question e.g. And what about week 21?, Compare that with Mumbai, or Filter to Android UPI…" />
-                <button id="followUpBtn" type="button" onclick="askFollowUp()" class="secondary">Ask Follow-up</button>
+            <div id="askError" class="error-bar" role="alert"></div>
+            <div id="ansPanel" class="ask-answer-zone">
+              <div class="conv-header">
+                <span id="convContextInfo"><strong>Live Chat Session</strong> (in-memory only &bull; cleared on refresh &bull; up to 4 recent turns used as context)</span>
+                <button id="clearConvBtn" class="pill" type="button" onclick="clearConversation()" style="background:#fff1f2;color:#be123c;border-color:#fecdd3;font-weight:600;border-radius:999px;">Clear conversation</button>
+              </div>
+              <div id="conversationThread">
+                <div id="ansProvenance" style="margin-bottom:6px;"></div>
+                <div id="ans" style="font-size:14px;line-height:1.5;"></div>
+                <div id="ansCaveats" style="font-size:12px;color:#4b5563;margin-top:6px;"></div>
+                <div id="askChart" style="display:none;margin-top:12px;"></div>
+                <div id="askTblWrap" style="display:none;margin-top:12px;overflow-x:auto;"><table id="askTbl"></table></div>
+                <details id="sqlDetails" class="sql-inspector" style="display:none;" open>
+                  <summary>Validated Read-Only SQL &amp; Methodology Provenance</summary>
+                  <div id="sqlMeta" style="font-size:11.5px;color:#605e5c;margin-top:5px;"></div>
+                  <pre id="sqlbox" style="display:none;"></pre>
+                </details>
+              </div>
+              <div id="followUpZone" class="followup-zone">
+                <div class="label" style="margin:0 0 6px 8px;color:#3730a3;">Reply in Thread (retains context from up to 4 recent turns)</div>
+                <div class="chat-composer">
+                  <input id="followUpInput" type="text" maxlength="1000" onkeydown="if(event.key==='Enter')askFollowUp()" placeholder="Send a follow-up message… (e.g. And what about week 21?, Compare with Mumbai)" />
+                  <button id="followUpBtn" type="button" onclick="askFollowUp()" class="chat-send-btn">
+                    <span>Send</span>
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -1600,17 +1875,23 @@ __SHARED_TOOLTIP_JS__
         const turnBadge = ex.isFollowUp ? `Follow-up #${idx}` : 'Initial Question';
         return (
           `<div class="conv-exchange${ex.isFollowUp ? ' is-followup' : ''}" data-turn="${idx + 1}">` +
-          `<div class="conv-q"><span class="label" style="display:inline;margin-right:6px;">Turn ${idx + 1} (${turnBadge}):</span><strong>${esc(ex.question)}</strong></div>` +
-          `<div${isLast ? ' id="ansProvenance"' : ''} class="turn-provenance" style="margin-bottom:6px;">${provHtml}</div>` +
-          `<div${isLast ? ' id="ans"' : ''} class="turn-answer" style="font-size:14px;line-height:1.5;"><strong>Answer:</strong> ${esc(res.answer)}</div>` +
-          `<div${isLast ? ' id="ansCaveats"' : ''} class="turn-caveats" style="font-size:12px;color:#605e5c;margin-top:6px;">${cavParts.join('<br/>')}</div>` +
+          `<div class="chat-row-user">` +
+          `<div class="chat-bubble-user"><span class="chat-turn-tag">Turn ${idx + 1} (${turnBadge}):</span><strong>${esc(ex.question)}</strong></div>` +
+          `<div class="chat-user-avatar" aria-hidden="true">YOU</div>` +
+          `</div>` +
+          `<div class="chat-row-bot">` +
+          `<div class="chat-bot-avatar sm" aria-hidden="true">AI</div>` +
+          `<div class="chat-bubble-bot">` +
+          `<div${isLast ? ' id="ansProvenance"' : ''} class="turn-provenance" style="margin-bottom:7px;">${provHtml}</div>` +
+          `<div${isLast ? ' id="ans"' : ''} class="turn-answer" style="font-size:13.5px;line-height:1.55;color:#0f172a;">${esc(res.answer)}</div>` +
+          (cavParts.length ? `<div${isLast ? ' id="ansCaveats"' : ''} class="turn-caveats" style="font-size:11.5px;color:#475569;background:#f8fafc;border-left:3px solid #6366f1;padding:6px 10px;border-radius:4px;margin-top:8px;">${cavParts.join('<br/>')}</div>` : `<div${isLast ? ' id="ansCaveats"' : ''} class="turn-caveats" style="display:none;"></div>`) +
           `<div${isLast ? ' id="askChart"' : ''} class="turn-chart" style="display:${visuals.chartHtml ? 'block' : 'none'};margin-top:12px;">${visuals.chartHtml}</div>` +
-          `<div${isLast ? ' id="askTblWrap"' : ''} class="turn-tbl-wrap" style="display:${visuals.tableHtml ? 'block' : 'none'};margin-top:12px;overflow-x:auto;"><table${isLast ? ' id="askTbl"' : ''} class="turn-tbl">${visuals.tableHtml}</table></div>` +
+          `<div${isLast ? ' id="askTblWrap"' : ''} class="turn-tbl-wrap table-scroll" style="display:${visuals.tableHtml ? 'block' : 'none'};margin-top:12px;"><table${isLast ? ' id="askTbl"' : ''} class="turn-tbl">${visuals.tableHtml}</table></div>` +
           `<details${isLast ? ' id="sqlDetails"' : ''} class="sql-inspector" style="display:${hasSql ? 'block' : 'none'};"${isLast ? ' open' : ''}>` +
           `<summary>Validated Read-Only SQL &amp; Methodology Provenance</summary>` +
-          `<div${isLast ? ' id="sqlMeta"' : ''} class="turn-sql-meta" style="font-size:11.5px;color:#605e5c;margin-top:5px;">${hasSql ? esc(metaItems.join(' • ')) : ''}</div>` +
+          `<div${isLast ? ' id="sqlMeta"' : ''} class="turn-sql-meta" style="font-size:11.5px;color:#64748b;margin-top:5px;">${hasSql ? esc(metaItems.join(' • ')) : ''}</div>` +
           `<pre${isLast ? ' id="sqlbox"' : ''} class="turn-sqlbox" style="display:${hasSql ? 'block' : 'none'};">${hasSql ? esc(res.sql) : ''}</pre>` +
-          `</details></div>`
+          `</details></div></div></div>`
         );
       }).join('');
     }
