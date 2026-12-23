@@ -23,6 +23,8 @@ from pydantic import BaseModel
 
 from app.api.ai_analyst import ask_analyst, get_db_path, load_semantic_layer
 from app.api.nemotron_reasoner import get_public_llm_status
+from app.api import optimizer as optimizer_mod
+from app.api import forecast as forecast_mod
 from scripts.bootstrap_db import verify_database
 
 
@@ -80,6 +82,127 @@ def api_analyst_status() -> dict[str, Any]:
 @app.get("/api/metrics")
 def api_metrics() -> dict[str, Any]:
     return load_semantic_layer()
+
+
+# ---------------------------------------------------------------------------
+# Budget Optimizer API
+# ---------------------------------------------------------------------------
+@app.get("/api/optimizer/summary")
+def api_optimizer_summary(
+    city: str | None = None,
+) -> dict[str, Any]:
+    """Baseline campaign data and default optimizer scenario (read-only)."""
+    try:
+        baseline = optimizer_mod.fetch_campaign_baseline(city=city)
+        if baseline.empty:
+            return {"error": f"No campaigns found{f' for city {city}' if city else ''}."}
+        cal = optimizer_mod._load_m3_calibration()
+        defaults = optimizer_mod.run_optimization(
+            total_budget=float(baseline["allocated_budget"].sum()),
+            city=city,
+        )
+        return {
+            "city": city,
+            "campaigns": int(len(baseline)),
+            "cities": optimizer_mod.list_cities(),
+            "total_current_allocation": round(float(baseline["allocated_budget"].sum()), 2),
+            "total_actual_spend": round(float(baseline["total_spend"].sum()), 2),
+            "total_attributed_gmv": round(float(baseline["attributed_gmv"].sum()), 2),
+            "calibration": {
+                "portfolio_attributed_roas": round(cal["attributed_roas"], 4),
+                "portfolio_causal_iroas": round(cal["incremental_roas"], 4),
+                "iroas_ci_95": [
+                    round(cal["incremental_roas_ci_low"], 4),
+                    round(cal["incremental_roas_ci_high"], 4),
+                ],
+            },
+            "defaults": defaults,
+        }
+    except ValueError as exc:
+        return JSONResponse(status_code=400, content={"error": str(exc)})
+
+
+@app.post("/api/optimizer/run")
+def api_optimizer_run(payload: dict[str, Any]) -> dict[str, Any]:
+    """Run the budget optimizer with user-supplied constraints."""
+    try:
+        total_budget = float(payload.get("total_budget", 0) or 0)
+        max_increase_pct = float(payload.get("max_increase_pct", optimizer_mod.DEFAULT_MAX_INCREASE_PCT))
+        max_decrease_pct = float(payload.get("max_decrease_pct", optimizer_mod.DEFAULT_MAX_DECREASE_PCT))
+        min_allocation = float(payload.get("min_allocation", optimizer_mod.DEFAULT_MIN_ALLOCATION))
+        objective = payload.get("objective", "maximize_incremental_gmv")
+        city = payload.get("city")
+        response_alpha = float(payload.get("response_alpha", optimizer_mod.DEFAULT_RESPONSE_ALPHA))
+        return optimizer_mod.run_optimization(
+            total_budget=total_budget,
+            max_increase_pct=max_increase_pct,
+            max_decrease_pct=max_decrease_pct,
+            min_allocation=min_allocation,
+            objective=objective,
+            city=city,
+            response_alpha=response_alpha,
+        )
+    except (ValueError, TypeError) as exc:
+        return JSONResponse(status_code=400, content={"error": str(exc)})
+
+
+# ---------------------------------------------------------------------------
+# Forecast & Uncertainty API
+# ---------------------------------------------------------------------------
+@app.get("/api/forecast/summary")
+def api_forecast_summary(
+    target: str = "gmv",
+    city: str | None = None,
+) -> dict[str, Any]:
+    """Forecast metadata: available targets, horizon, data coverage."""
+    if target not in forecast_mod.VALID_TARGETS:
+        return JSONResponse(status_code=400, content={"error": f"target must be one of {forecast_mod.VALID_TARGETS}."})
+    coverage = forecast_mod.data_coverage()
+    series = forecast_mod.load_weekly_series(target=target, city=city).dropna()
+    return {
+        "target": target,
+        "target_label": forecast_mod.TARGET_LABELS[target],
+        "city": city,
+        "valid_targets": forecast_mod.VALID_TARGETS,
+        "valid_models": forecast_mod.VALID_MODELS,
+        "valid_horizons": forecast_mod.VALID_HORIZONS,
+        "n_observations": int(len(series)),
+        "coverage": coverage,
+        "default_horizon": 8,
+        "default_model": "auto",
+    }
+
+
+@app.post("/api/forecast/run")
+def api_forecast_run(payload: dict[str, Any]) -> dict[str, Any]:
+    """Produce a forecast with prediction intervals and evaluation."""
+    try:
+        target = payload.get("target", "gmv")
+        horizon = int(payload.get("horizon", 8))
+        model = payload.get("model", "auto")
+        city = payload.get("city")
+        n_bootstrap = int(payload.get("n_bootstrap", 2000))
+        return forecast_mod.run_forecast(
+            target=target, horizon=horizon, model=model, city=city, n_bootstrap=n_bootstrap
+        )
+    except (ValueError, TypeError) as exc:
+        return JSONResponse(status_code=400, content={"error": str(exc)})
+
+
+@app.get("/api/forecast/model-comparison")
+def api_forecast_model_comparison(
+    target: str = "gmv",
+    horizon: int = 8,
+    city: str | None = None,
+) -> dict[str, Any]:
+    """Rolling-origin model comparison for the requested target/horizon."""
+    if target not in forecast_mod.VALID_TARGETS:
+        return JSONResponse(status_code=400, content={"error": f"target must be one of {forecast_mod.VALID_TARGETS}."})
+    if horizon not in forecast_mod.VALID_HORIZONS:
+        return JSONResponse(status_code=400, content={"error": f"horizon must be one of {forecast_mod.VALID_HORIZONS}."})
+    series = forecast_mod.load_weekly_series(target=target, city=city).dropna()
+    comparison = forecast_mod.compare_models(series, horizon=horizon)
+    return comparison
 
 
 @app.get("/executive-readout.pdf", response_model=None)
@@ -700,6 +823,95 @@ def dashboard_restaurant(
     }
 
 
+@app.get("/budget-optimizer", response_class=HTMLResponse)
+def budget_optimizer_page() -> str:
+    """Budget Optimizer — constrained budget allocation simulator (login-free)."""
+    return _PAGE_SHELL(
+        title="Budget Optimizer — Tomato Ads Intelligence",
+        active="budget-optimizer",
+        section_id="budget-optimizer-section",
+        section_title="Budget Optimizer",
+        section_subtitle="Recommended Boost budget allocation across campaigns",
+        content_html=(
+            '<div id="optLoading" class="loading-bar" role="status">Loading campaign data…</div>'
+            '<div id="optError" class="error-bar" role="alert"></div>'
+            '<div id="optKpis" class="grid"></div>'
+            '<div class="card" style="margin-bottom:16px;">'
+            '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">'
+            '<h3 style="margin:0;">Optimization Controls</h3>'
+            '<div style="display:flex;gap:8px;">'
+            '<button id="optRunBtn" type="button" onclick="runOptimization()">Run Optimization</button>'
+            '<button id="optResetBtn" type="button" onclick="resetDefaults()">Reset to Defaults</button>'
+            '</div></div><div id="optControls">' + _OPTIMIZER_CONTROLS() + '</div></div>'
+            '<div class="two-col">'
+            '<div class="card"><h3 style="margin:0;">Current vs. Recommended Allocation</h3>'
+            '<div id="optChartAlloc" style="margin-top:10px;"></div></div>'
+            '<div class="card"><h3 style="margin:0;">Estimated Incremental GMV by Campaign</h3>'
+            '<div id="optChartGmv" style="margin-top:10px;"></div></div>'
+            '</div>'
+            '<div class="card" style="margin-bottom:16px;margin-top:16px;">'
+            '<h3 style="margin:0;">Budget Utilization &amp; Reallocation</h3>'
+            '<div id="optChartUtil" style="margin-top:10px;"></div></div>'
+            '<div class="card">'
+            '<h3 style="margin:0;">Recommended Allocation by Campaign</h3>'
+            '<div style="overflow-x:auto;"><table id="optTable"></table></div>'
+            '</div>'
+            '<div class="card" style="margin-top:16px;">'
+            '<h3 style="margin:0;">Scenario Comparison &amp; Sensitivity</h3>'
+            '<div id="optScenarios" style="margin-bottom:10px;"></div>'
+            '<div id="optSensitivity" style="margin-top:10px;"></div></div>'
+            '<div class="card" style="margin-top:16px;">'
+            '<h3 style="margin:0;">Explanation, Assumptions &amp; Limitations</h3>'
+            '<div id="optExplanation" style="white-space:pre-wrap;line-height:1.5;font-size:13px;color:#374151;"></div>'
+            '</div>'
+        ),
+        script_html=_OPTIMIZER_SCRIPT(),
+    )
+
+
+@app.get("/forecast-uncertainty", response_class=HTMLResponse)
+def forecast_uncertainty_page() -> str:
+    """Forecast & Uncertainty — weekly forecasting with prediction intervals (login-free)."""
+    return _PAGE_SHELL(
+        title="Forecast & Uncertainty — Tomato Ads Intelligence",
+        active="forecast-uncertainty",
+        section_id="forecast-uncertainty-section",
+        section_title="Forecast & Uncertainty",
+        section_subtitle="Weekly business performance forecast with 80% and 95% prediction intervals",
+        content_html=(
+            '<div id="fcLoading" class="loading-bar" role="status">Preparing forecast…</div>'
+            '<div id="fcError" class="error-bar" role="alert"></div>'
+            '<div id="fcKpis" class="grid"></div>'
+            '<div class="card" style="margin-bottom:16px;">'
+            '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">'
+            '<h3 style="margin:0;">Forecast Controls</h3>'
+            '<div style="display:flex;gap:8px;">'
+            '<button id="fcRunBtn" type="button" onclick="runForecast()">Run Forecast</button>'
+            '<button id="fcResetBtn" type="button" onclick="resetForecastDefaults()">Reset to Defaults</button>'
+            '</div></div><div id="fcControls">' + _FORECAST_CONTROLS() + '</div></div>'
+            '<div class="card"><h3 style="margin:0;">Forecast with Prediction Intervals</h3>'
+            '<div id="fcChart" style="margin-top:10px;"></div>'
+            '<p class="sub-note" style="margin-top:6px;">Historical = observed weekly actuals. Forecast = model extrapolation. '
+            'Shaded bands are residual-bootstrap prediction intervals (80% / 95%), not confidence intervals.</p>'
+            '</div>'
+            '<div class="two-col">'
+            '<div class="card"><h3 style="margin:0;">Forecast Summary</h3>'
+            '<div id="fcSummary" style="margin-top:10px;"></div></div>'
+            '<div class="card"><h3 style="margin:0;">Model Evaluation (Rolling-Origin CV)</h3>'
+            '<div id="fcEval" style="margin-top:10px;"></div></div>'
+            '</div>'
+            '<div class="card" style="margin-top:16px;">'
+            '<h3 style="margin:0;">Model Comparison</h3>'
+            '<div id="fcModelComparison" style="margin-top:10px;"></div></div>'
+            '<div class="card" style="margin-top:16px;">'
+            '<h3 style="margin:0;">Interpretation &amp; Limitations</h3>'
+            '<div id="fcInterpretation" style="white-space:pre-wrap;line-height:1.5;font-size:13px;color:#374151;"></div>'
+            '</div>'
+        ),
+        script_html=_FORECAST_SCRIPT(),
+    )
+
+
 @app.get("/", response_class=HTMLResponse)
 def index() -> str:
     return """<!doctype html>
@@ -751,6 +963,8 @@ def index() -> str:
     <div><strong>Tomato Ads Intelligence</strong> — Boost Incrementality & Diagnostic Platform</div>
     <div id="hdrLinks" style="font-size:13px;display:flex;align-items:center;gap:14px;">
       <span style="opacity:.82">Read-only DuckDB • Callaway–Sant'Anna DiD • POST /api/ask</span>
+      <a href="/budget-optimizer" style="background:#fff;color:#111827;text-decoration:none;padding:6px 12px;border-radius:6px;font-weight:600;font-size:12px;">Budget Optimizer</a>
+      <a href="/forecast-uncertainty" style="background:#fff;color:#111827;text-decoration:none;padding:6px 12px;border-radius:6px;font-weight:600;font-size:12px;">Forecast &amp; Uncertainty</a>
       <a href="/executive-readout.pdf" aria-label="Open two-page Executive Readout PDF" target="_blank" rel="noopener" style="background:#fff;color:#111827;text-decoration:none;padding:6px 12px;border-radius:6px;font-weight:600;font-size:12px;">Executive Readout PDF (2p)</a>
     </div>
   </header>
@@ -1344,3 +1558,607 @@ def index() -> str:
   </script>
 </body>
 </html>"""
+
+
+# ---------------------------------------------------------------------------
+# Shared page shell + CSS (used by the two Decision Intelligence pages)
+# ---------------------------------------------------------------------------
+def _esc_html(s: str) -> str:
+    return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;").replace("'", "&#39;")
+
+
+def _PAGE_CSS() -> str:
+    return """
+* { box-sizing: border-box; }
+body { font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; margin: 0; background: #f6f7fb; color: #1f2937; }
+a { color: #2563eb; text-decoration: none; }
+a:hover { text-decoration: underline; }
+header { background: #111827; color: #fff; padding: 12px 24px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; position: sticky; top: 0; z-index: 20; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+.shell { display: flex; flex-direction: column; }
+.sidebar-wrap { display: flex; }
+aside#sidebar { width: 250px; flex-shrink: 0; background: #111827; color: #e5e7eb; border-right: 1px solid #1f2937; overflow-y: auto; }
+.nav-brand { padding: 16px 18px; font-weight: 700; font-size: 15px; color: #fff; border-bottom: 1px solid #1f2937; background: #0f172a; }
+.nav-brand .sub { font-size: 11px; color: #9ca3af; font-weight: 400; display: block; margin-top: 2px; }
+nav { padding: 12px 8px; }
+.nav-section { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: #9ca3af; padding: 10px 16px 4px 16px; display: block; }
+.nav-item { display: block; padding: 8px 14px; border-radius: 6px; color: #cbd5e1; font-size: 13px; margin: 1px 8px; }
+.nav-item:hover { background: #1f2937; color: #fff; text-decoration: none; }
+.nav-item.active { background: #2563eb; color: #fff; }
+.nav-footer { padding: 14px 16px; font-size: 11px; color: #9ca3af; border-top: 1px solid #1f2937; }
+.nav-footer .nav-item { color: #fff; margin: 6px 0; display: inline-block; }
+.nav-footer .nav-item:hover { background: #1f2937; }
+.nav-note { margin-top: 8px; font-size: 10.5px; line-height: 1.4; color: #9ca3af; }
+.page-main { flex: 1; min-height: 60vh; overflow-y: auto; padding: 22px 26px 40px; }
+.page-header { margin-bottom: 14px; }
+.page-header h1 { margin: 0 0 2px 0; font-size: 20px; font-weight: 700; color: #111827; }
+.page-header .subtitle { font-size: 12.5px; color: #6b7280; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(430px, 1fr)); gap: 16px; margin-bottom: 16px; }
+.card { background: #fff; border-radius: 10px; border: 1px solid #e5e7eb; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); margin-bottom: 14px; }
+.card h3 { margin: 0 0 8px 0; font-size: 14px; color: #111827; }
+.label { font-size: 11px; color: #6b7280; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 4px; display: block; }
+.val { font-size: 21px; font-weight: 700; color: #111827; }
+.sub-note { font-size: 11px; color: #6b7280; line-height: 1.4; }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+th, td { text-align: left; padding: 7px 9px; border-bottom: 1px solid #e5e7eb; }
+th { background: #f9fafb; font-weight: 600; color: #374151; font-size: 11.5px; text-transform: uppercase; letter-spacing: .03em; }
+tr:hover { background: #f9fafb; }
+.num { text-align: right; }
+.btn-group { display: flex; gap: 8px; flex-wrap: wrap; }
+button { background: #e11d48; color: #fff; border: 0; border-radius: 8px; padding: 8px 14px; font-weight: 600; font-size: 13px; cursor: pointer; }
+button.secondary { background: #2563eb; }
+button.ghost { background: #f3f4f6; color: #374151; border: 1px solid #e5e7eb; }
+button:hover { opacity: 0.9; }
+button:disabled { opacity: 0.6; cursor: not-allowed; }
+.control-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-top: 8px; }
+.control-group { display: flex; flex-direction: column; gap: 4px; }
+.control-label { font-size: 12px; color: #374151; font-weight: 600; }
+select, input[type=number] { padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 13px; background: #fff; }
+select { cursor: pointer; }
+.loading-bar { display: none; margin: 8px 0; padding: 10px 14px; border-radius: 8px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; font-size: 13px; font-weight: 500; }
+.error-bar { display: none; margin: 8px 0; padding: 10px 14px; border-radius: 8px; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; font-size: 13px; font-weight: 500; }
+.bar-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 12px; }
+.bar-track { flex: 1; background: #f3f4f6; height: 10px; border-radius: 6px; overflow: hidden; }
+.bar-fill { height: 100%; border-radius: 6px; background: #2563eb; }
+svg { overflow: visible; }
+@media (max-width: 900px) {
+  .sidebar-wrap { flex-direction: column; }
+  aside#sidebar { width: 100%; border-right: 0; border-bottom: 1px solid #1f2937; }
+  .page-main { padding: 16px 18px 40px; }
+}
+"""
+
+
+def _SIDEBAR(active: str) -> str:
+    def item(href: str, label: str, match: str) -> str:
+        mark = " active" if active == match else ""
+        return '<a href="' + _esc_html(href) + '" class="nav-item' + mark + '">' + _esc_html(label) + '</a>'
+    return (
+        '<aside id="sidebar">'
+        '<div class="nav-brand">Tomato Ads Intelligence<div class="sub">Decision Intelligence Platform</div></div>'
+        '<nav>'
+        '<span class="nav-section">Decision Intelligence</span>'
+        + item('/', 'Business Intelligence', 'bi')
+        + item('/budget-optimizer', 'Budget Optimizer', 'budget-optimizer')
+        + item('/forecast-uncertainty', 'Forecast & Uncertainty', 'forecast-uncertainty')
+        + '<span class="nav-section">Analytics</span>'
+        + item('/', 'AI Analyst (Semantic)', 'ai')
+        + '</nav>'
+        '<div class="nav-footer">'
+        '<a href="/executive-readout.pdf" target="_blank" rel="noopener" class="nav-item">Executive Readout PDF</a>'
+        '<div class="nav-note">Login-free public access \u2022 Read-only DuckDB \u2022 No signup required</div>'
+        '</div>'
+        '</aside>'
+    )
+
+
+def _PAGE_SHELL(title: str, active: str, section_id: str, section_title: str, section_subtitle: str, content_html: str, script_html: str) -> str:
+    return (
+        '<!doctype html><html lang="en"><head><meta charset="utf-8"/>'
+        '<title>' + _esc_html(title) + '</title>'
+        '<style>' + _PAGE_CSS() + '</style>'
+        '</head><body>'
+        '<header>'
+        '<div style="display:flex;align-items:center;gap:10px;"><strong>Tomato Ads Intelligence</strong> <span style="opacity:.75;font-size:12px;">\u2022 Decision Intelligence</span></div>'
+        '<div style="font-size:13px;display:flex;align-items:center;gap:10px;">'
+        '<a href="/" style="padding:6px 10px;border-radius:6px;font-weight:600;">Home / Business Intelligence</a>'
+        '<a href="/executive-readout.pdf" target="_blank" rel="noopener" style="padding:6px 10px;border-radius:6px;font-weight:600;">Executive Readout PDF</a>'
+        '</div>'
+        '</header>'
+        '<div class="shell"><div class="sidebar-wrap">'
+        + _SIDEBAR(active) +
+        '<main class="page-main">'
+        '<div class="page-header"><h1 id="pageTitle">' + _esc_html(section_title) + '</h1>'
+        '<div class="subtitle">' + _esc_html(section_subtitle) + '</div></div>'
+        + content_html +
+        '</main></div></div>'
+        '<script>' + script_html + '</script>'
+        '</body></html>'
+    )
+
+
+# ---------------------------------------------------------------------------
+# Budget Optimizer controls + script
+# ---------------------------------------------------------------------------
+def _OPTIMIZER_CONTROLS() -> str:
+    return (
+        '<div class="card" style="margin-bottom:16px;">'
+        '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">'
+        '<h3 style="margin:0;">Optimization Controls</h3>'
+        '<div style="display:flex;gap:8px;">'
+        '<button id="optRunBtn" type="button" onclick="runOptimization()">Run Optimization</button>'
+        '<button id="optResetBtn" type="button" onclick="resetDefaults()">Reset to Defaults</button>'
+        '</div></div>'
+        '<div class="control-row">'
+        '<div class="control-group"><label class="control-label">Total Budget (INR)</label>'
+        '<input id="optTotalBudget" type="number" step="100000"/></div>'
+        '<div class="control-group"><label class="control-label">Max Increase per Campaign (%)</label>'
+        '<input id="optMaxInc" type="number" step="5"/></div>'
+        '<div class="control-group"><label class="control-label">Max Decrease per Campaign (%)</label>'
+        '<input id="optMaxDec" type="number" step="5"/></div>'
+        '<div class="control-group"><label class="control-label">Min Allocation per Campaign (INR)</label>'
+        '<input id="optMinAlloc" type="number" step="500"/></div>'
+        '<div class="control-group"><label class="control-label">Objective</label>'
+        '<select id="optObjective">'
+        '<option value="maximize_incremental_gmv">Maximize est. incremental GMV (diminishing returns)</option>'
+        '<option value="attributed_roas_weighted">Weight by attributed ROAS (descriptive)</option>'
+        '<option value="equal_split">Equal allocation across campaigns</option>'
+        '<option value="break_even_causal">Causal break-even (iROAS &gt;= 1.0x)</option>'
+        '</select></div>'
+        '<div class="control-group"><label class="control-label">City Filter</label>'
+        '<select id="optCity"><option value="">All Cities</option></select></div>'
+        '<div class="control-group"><label class="control-label">Response Curve Alpha (diminishing returns)</label>'
+        '<input id="optAlpha" type="number" step="0.05" min="0.05" max="0.95"/></div>'
+        '</div>'
+        '</div>'
+    )
+
+
+def _OPTIMIZER_SCRIPT() -> str:
+    return """
+const optState = { cities: [], defaults: null, result: null };
+const $ = (id) => document.getElementById(id);
+function esc(s){ return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+function fmtInr(v){ const x = Number(v); if (!Number.isFinite(x)) return '\\u20b90'; return (x < 0 ? '\\u2212\\u20b9' : '\\u20b9') + Math.abs(x).toLocaleString(undefined,{maximumFractionDigits:0}); }
+function fmtRoas(v){ const x = Number(v); return Number.isFinite(x) ? x.toFixed(2) + 'x' : 'N/A'; }
+function fmtPct(v){ const x = Number(v); return Number.isFinite(x) ? x.toFixed(2) + '%' : 'N/A'; }
+function setLoading(show){ $('optLoading').style.display = show ? 'block' : 'none'; $('optRunBtn').disabled = show; }
+function setError(msg){ const el = $('optError'); el.textContent = msg; el.style.display = msg ? 'block' : 'none'; }
+
+async function loadOptimizer(){
+  setLoading(true); setError('');
+  try {
+    const resp = await fetch('/api/optimizer/summary');
+    const data = await resp.json();
+    if (data.error) throw new Error(data.error);
+    optState.cities = data.cities || [];
+    const citySel = $('optCity');
+    citySel.innerHTML = '<option value="">All Cities</option>' + optState.cities.map(c => '<option value="' + esc(c) + '">' + esc(c) + '</option>').join('');
+    optState.defaults = data.defaults;
+    const k = optState.defaults.kpis;
+    $('optTotalBudget').value = k.total_available_budget;
+    $('optMaxInc').value = 50;
+    $('optMaxDec').value = 50;
+    $('optMinAlloc').value = 1000;
+    $('optObjective').value = optState.defaults.objective || 'maximize_incremental_gmv';
+    $('optAlpha').value = 0.5;
+    await runOptimization();
+  } catch (err) {
+    setError('Failed to load optimizer: ' + (err && err.message ? err.message : 'network error'));
+  } finally { setLoading(false); }
+}
+
+async function runOptimization(){
+  setLoading(true); setError('');
+  try {
+    const payload = {
+      total_budget: parseFloat($('optTotalBudget').value) || 0,
+      max_increase_pct: parseFloat($('optMaxInc').value) || 0,
+      max_decrease_pct: parseFloat($('optMaxDec').value) || 0,
+      min_allocation: parseFloat($('optMinAlloc').value) || 0,
+      objective: $('optObjective').value,
+      city: $('optCity').value || null,
+      response_alpha: parseFloat($('optAlpha').value) || 0.5,
+    };
+    const resp = await fetch('/api/optimizer/run', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+    const data = await resp.json();
+    if (data.error) throw new Error(data.error);
+    optState.result = data;
+    renderResult(data);
+  } catch (err) {
+    setError('Optimization failed: ' + (err && err.message ? err.message : 'network error'));
+  } finally { setLoading(false); }
+}
+
+function resetDefaults(){
+  if (!optState.defaults) return;
+  const k = optState.defaults.kpis;
+  $('optTotalBudget').value = k.total_available_budget;
+  $('optMaxInc').value = 50;
+  $('optMaxDec').value = 50;
+  $('optMinAlloc').value = 1000;
+  $('optObjective').value = 'maximize_incremental_gmv';
+  $('optAlpha').value = 0.5;
+  runOptimization();
+}
+
+function renderKPIs(k){
+  $('optKpis').innerHTML =
+    '<div class="card" style="background:#f9fafb;"><div class="label">Total Available Budget</div><div class="val">' + fmtInr(k.total_available_budget) + '</div></div>'
+    + '<div class="card" style="background:#f9fafb;"><div class="label">Current Allocation</div><div class="val">' + fmtInr(k.current_allocation) + '</div></div>'
+    + '<div class="card" style="background:#f9fafb;"><div class="label">Proposed Allocation</div><div class="val">' + fmtInr(k.proposed_allocation) + '</div></div>'
+    + '<div class="card" style="background:#f9fafb;"><div class="label">Est. Incremental GMV (Current)</div><div class="val">' + fmtInr(k.est_incremental_gmv_current) + '</div></div>'
+    + '<div class="card" style="background:#f9fafb;"><div class="label">Est. Incremental GMV (Proposed)</div><div class="val">' + fmtInr(k.est_incremental_gmv_proposed) + '</div></div>'
+    + '<div class="card" style="background:#f9fafb;"><div class="label">Expected Incremental ROAS</div><div class="val">' + fmtRoas(k.expected_incremental_roas) + '</div></div>'
+    + '<div class="card" style="background:#f9fafb;"><div class="label">Budget Reallocation</div><div class="val">' + fmtPct(k.budget_reallocation_pct) + '</div></div>'
+    + '<div class="card" style="background:#f9fafb;"><div class="label">Campaigns</div><div class="val">' + k.campaigns + '</div></div>';
+}
+
+function renderAllocChart(table){
+  const items = [...table].sort((a,b) => b.current_budget - a.current_budget).slice(0, 14).reverse();
+  const w = 740, padL = 150, padR = 50, padT = 14, padB = 26;
+  const rowH = 32;
+  const h = padT + padB + items.length * rowH;
+  const allVals = items.flatMap(d => [d.current_budget, d.recommended_budget]);
+  const maxV = Math.max(...allVals, 1);
+  const x = v => padL + (v / maxV) * (w - padL - padR);
+  let rows = '';
+  items.forEach((d, i) => {
+    const cy = padT + i * rowH + rowH / 2;
+    const x1 = x(d.current_budget), x2 = x(d.recommended_budget);
+    rows += '<line x1="' + padL + '" y1="' + cy + '" x2="' + (w - padR) + '" y2="' + cy + '" stroke="#e5e7eb"/>'
+      + '<rect x="' + padL + '" y="' + (cy - 7) + '" width="' + Math.max(1, x1 - padL) + '" height="14" rx="4" fill="#9ca3af" opacity="0.55"/>'
+      + '<rect x="' + padL + '" y="' + (cy - 7) + '" width="' + Math.max(1, x2 - padL) + '" height="14" rx="4" fill="#2563eb"/>'
+      + '<text x="' + (padL - 8) + '" y="' + (cy + 5) + '" text-anchor="end" font-size="11" fill="#374151" title="' + esc(d.campaign_name) + '">' + esc(d.campaign_id) + '</text>'
+      + '<text x="' + (Math.max(x1, x2) + 7) + '" y="' + (cy + 5) + '" font-size="11" font-weight="600" fill="#1f2937">' + fmtInr(d.recommended_budget) + '</text>';
+  });
+  const maxLabel = Math.max(...allVals);
+  $('optChartAlloc').innerHTML =
+    '<svg role="img" aria-label="Current vs recommended allocation" viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;height:auto;background:#fff;border-radius:8px;border:1px solid #e5e7eb;">'
+    + '<text x="12" y="16" font-size="12" font-weight="700" fill="#1f2937">Grey = current • Blue = recommended</text>'
+    + rows
+    + '<defs><linearGradient id="gx" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#e5e7eb"/><stop offset="100%" stop-color="#e5e7eb"/></linearGradient></defs>'
+    + '</svg>';
+}
+
+function renderGmvChart(table){
+  const items = [...table].sort((a,b) => b.est_incremental_gmv - a.est_incremental_gmv).slice(0, 14).reverse();
+  const w = 740, padL = 150, padR = 50, padT = 14, padB = 26;
+  const rowH = 32;
+  const h = padT + padB + items.length * rowH;
+  const maxV = Math.max(...items.map(d => d.est_incremental_gmv), 1);
+  const x = v => padL + (v / maxV) * (w - padL - padR);
+  let rows = '';
+  items.forEach((d, i) => {
+    const cy = padT + i * rowH + rowH / 2;
+    const xv = x(d.est_incremental_gmv);
+    rows += '<line x1="' + padL + '" y1="' + cy + '" x2="' + (w - padR) + '" y2="' + cy + '" stroke="#e5e7eb"/>'
+      + '<rect x="' + padL + '" y="' + (cy - 7) + '" width="' + Math.max(1, xv - padL) + '" height="14" rx="4" fill="#059669"/>'
+      + '<text x="' + (padL - 8) + '" y="' + (cy + 5) + '" text-anchor="end" font-size="11" fill="#374151" title="' + esc(d.campaign_name) + '">' + esc(d.campaign_id) + '</text>'
+      + '<text x="' + (xv + 7) + '" y="' + (cy + 5) + '" font-size="11" font-weight="600" fill="#1f2937">' + fmtInr(d.est_incremental_gmv) + '</text>';
+  });
+  $('optChartGmv').innerHTML =
+    '<svg role="img" aria-label="Estimated incremental GMV by campaign" viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;height:auto;background:#fff;border-radius:8px;border:1px solid #e5e7eb;">'
+    + '<text x="12" y="16" font-size="12" font-weight="700" fill="#1f2937">Estimated incremental GMV (causal-scaled)</text>'
+    + rows + '</svg>';
+}
+
+function renderUtilChart(k){
+  const w = 360, h = 180, padL = 10, padR = 10, padT = 30, padB = 30;
+  const items = [
+    { label: 'Current Allocation', value: k.current_allocation, color: '#9ca3af' },
+    { label: 'Proposed Allocation', value: k.proposed_allocation, color: '#2563eb' },
+    { label: 'Total Available Budget', value: k.total_available_budget, color: '#b45309' },
+  ];
+  const maxV = Math.max(...items.map(d => d.value), 1);
+  const x = v => padL + (v / maxV) * (w - padL - padR);
+  let bars = '';
+  items.forEach((d, i) => {
+    const cy = padT + i * 44 + 20;
+    const xv = x(d.value);
+    bars += '<rect x="' + padL + '" y="' + (cy - 7) + '" width="' + Math.max(1, xv - padL) + '" height="14" rx="4" fill="' + d.color + '"/>'
+      + '<text x="' + (padL - 8) + '" y="' + (cy + 5) + '" text-anchor="end" font-size="11.5" fill="#374151">' + esc(d.label) + '</text>'
+      + '<text x="' + (xv + 7) + '" y="' + (cy + 5) + '" font-size="11.5" font-weight="600" fill="#1f2937">' + fmtInr(d.value) + '</text>';
+  });
+  $('optChartUtil').innerHTML =
+    '<svg role="img" aria-label="Budget utilization" viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;height:auto;background:#fff;border-radius:8px;border:1px solid #e5e7eb;">'
+    + bars + '</svg>';
+}
+
+function renderTable(table){
+  let th = '<tr><th>Campaign</th><th>City</th><th>Current Budget</th><th>Recommended Budget</th><th>Change</th><th>Change %</th><th>Attr. ROAS</th><th>Est. Incr. GMV</th><th>Est. Incr. ROAS</th></tr>';
+  let rows = '';
+  for (const d of table) {
+    const cls = d.budget_change > 1 ? 'good' : (d.budget_change < -1 ? 'danger' : '');
+    rows += '<tr>'
+      + '<td>' + esc(d.campaign_id) + '</td>'
+      + '<td>' + esc(d.city) + '</td>'
+      + '<td class="num">' + fmtInr(d.current_budget) + '</td>'
+      + '<td class="num">' + fmtInr(d.recommended_budget) + '</td>'
+      + '<td class="num ' + cls + '">' + fmtInr(d.budget_change) + '</td>'
+      + '<td class="num ' + cls + '">' + fmtPct(d.change_pct) + '</td>'
+      + '<td class="num">' + fmtRoas(d.attributed_roas) + '</td>'
+      + '<td class="num">' + fmtInr(d.est_incremental_gmv) + '</td>'
+      + '<td class="num">' + fmtRoas(d.est_incremental_roas) + '</td>'
+      + '</tr>';
+  }
+  $('optTable').innerHTML = '<table>' + th + rows + '</table>';
+  // simple color classes
+  const style = document.createElement('style');
+  style.textContent = '.good{color:#047857;font-weight:600;} .danger{color:#be123c;font-weight:600;}';
+  document.head.appendChild(style);
+}
+
+function renderScenarios(scenarios){
+  let rows = '';
+  for (const s of scenarios) {
+    if (s.error) {
+      rows += '<tr><td>' + esc(s.objective_label) + '</td><td colspan="4" class="sub-note">Infeasible under constraints</td></tr>';
+      continue;
+    }
+    rows += '<tr>'
+      + '<td>' + esc(s.objective_label) + (s.is_selected ? ' <span style="color:#047857;font-weight:700;">(selected)</span>' : '') + '</td>'
+      + '<td class="num">' + fmtInr(s.est_incremental_gmv) + '</td>'
+      + '<td class="num">' + fmtRoas(s.expected_incremental_roas) + '</td>'
+      + '<td class="num">' + fmtInr(s.total_allocated) + '</td>'
+      + '<td class="num">' + fmtPct(s.reallocation_pct) + '</td>'
+      + '</tr>';
+  }
+  $('optScenarios').innerHTML =
+    '<table><tr><th>Scenario / Objective</th><th>Est. Incremental GMV</th><th>Exp. Incr. ROAS</th><th>Total Allocated</th><th>Reallocation %</th></tr>' + rows + '</table>';
+}
+
+function renderSensitivity(sens){
+  let rows = '';
+  for (const s of sens) {
+    if (s.error) {
+      rows += '<tr><td>' + fmtInr(s.total_budget) + '</td><td colspan="3" class="sub-note">Infeasible under constraints</td></tr>';
+      continue;
+    }
+    rows += '<tr>'
+      + '<td class="num">' + fmtInr(s.total_budget) + '</td>'
+      + '<td class="num">' + fmtInr(s.est_incremental_gmv) + '</td>'
+      + '<td class="num">' + fmtRoas(s.expected_incremental_roas) + '</td>'
+      + '<td class="num">' + fmtPct(s.reallocation_pct) + '</td>'
+      + '</tr>';
+  }
+  $('optSensitivity').innerHTML =
+    '<table><tr><th>Total Budget</th><th>Est. Incremental GMV</th><th>Exp. Incr. ROAS</th><th>Reallocation %</th></tr>' + rows + '</table>';
+}
+
+function renderExplanation(data){
+  const k = data.kpis;
+  const ci = data.kpis;
+  $('optExplanation').innerHTML =
+    '<strong>Why these changes:</strong> ' + esc(data.explanation) + '\n\n'
+    + '<strong>Scenario vs. current:</strong> Moving from current allocation (' + fmtInr(k.current_allocation)
+    + ') to proposed (' + fmtInr(k.proposed_allocation) + ') reallocates ' + fmtPct(k.budget_reallocation_pct)
+    + ' of the budget. Estimated incremental GMV changes from ' + fmtInr(k.est_incremental_gmv_current)
+    + ' to ' + fmtInr(k.est_incremental_gmv_proposed)
+    + ' (lift ' + fmtInr(k.est_incremental_gmv_lift) + ').\n'
+    + '<strong>Expected incremental ROAS:</strong> ' + fmtRoas(k.expected_incremental_roas)
+    + ' (95% range ' + fmtRoas(k.expected_incremental_roas_ci[0]) + '\u2013' + fmtRoas(k.expected_incremental_roas_ci[1]) + ').\n\n'
+    + '<strong>Assumptions &amp; limitations:</strong>\n' + esc(data.assumptions);
+}
+
+loadOptimizer();
+"""
+
+
+# ---------------------------------------------------------------------------
+# Forecast & Uncertainty controls + script
+# ---------------------------------------------------------------------------
+def _FORECAST_CONTROLS() -> str:
+    return (
+        '<div class="card" style="margin-bottom:16px;">'
+        '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">'
+        '<h3 style="margin:0;">Forecast Controls</h3>'
+        '<div class="btn-group">'
+        '<button id="fcRunBtn" type="button" class="secondary" onclick="runForecast()">Run Forecast</button>'
+        '<button id="fcResetBtn" type="button" class="ghost" onclick="resetForecastDefaults()">Reset to Defaults</button>'
+        '</div>'
+        '</div>'
+        '<div class="control-row">'
+        '<div class="control-group"><label class="control-label">Forecast Target</label>'
+        '<select id="fcTarget">'
+        '<option value="gmv">Delivered GMV</option>'
+        '<option value="orders">Delivered Orders</option>'
+        '<option value="ad_spend">Boost Ad Spend</option>'
+        '</select></div>'
+        '<div class="control-group"><label class="control-label">Forecast Horizon (weeks)</label>'
+        '<select id="fcHorizon">'
+        '<option value="4">4 weeks</option>'
+        '<option value="6">6 weeks</option>'
+        '<option value="8">8 weeks</option>'
+        '</select></div>'
+        '<div class="control-group"><label class="control-label">Forecast Model</label>'
+        '<select id="fcModel">'
+        '<option value="auto">Auto-select (rolling-origin CV)</option>'
+        '<option value="naive">Naive (random walk)</option>'
+        '<option value="drift">Drift (linear extrapolation)</option>'
+        '<option value="ses">Simple Exponential Smoothing</option>'
+        '<option value="holt">Holt\'s Linear Trend</option>'
+        '</select></div>'
+        '<div class="control-group"><label class="control-label">City Filter</label>'
+        '<select id="fcCity"><option value="">All Cities</option></select></div>'
+        '<div class="control-group"><label class="control-label">Bootstrap Samples</label>'
+        '<input id="fcBootstrap" type="number" value="2000" step="500"/></div>'
+        '</div>'
+        '</div>'
+    )
+
+
+def _FORECAST_SCRIPT() -> str:
+    return """
+const fcState = { cities: [], result: null };
+const $ = (id) => document.getElementById(id);
+function esc(s){ return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+function fmtInr(v){ const x = Number(v); if (!Number.isFinite(x)) return '\\u20b90'; return (x < 0 ? '\\u2212\\u20b9' : '\\u20b9') + Math.abs(x).toLocaleString(undefined,{maximumFractionDigits:0}); }
+function fmtNum(v){ const x = Number(v); return Number.isFinite(x) ? x.toLocaleString(undefined,{maximumFractionDigits:2}) : '\\u2014'; }
+function setLoading(show){ $('fcLoading').style.display = show ? 'block' : 'none'; $('fcRunBtn').disabled = show; }
+function setError(msg){ const el = $('fcError'); el.textContent = msg; el.style.display = msg ? 'block' : 'none'; }
+
+async function loadForecast(){
+  setLoading(true); setError('');
+  try {
+    const resp = await fetch('/api/forecast/summary?target=gmv');
+    const data = await resp.json();
+    if (data.error) throw new Error(data.error);
+    fcState.cities = data.coverage.cities || [];
+    const citySel = $('fcCity');
+    citySel.innerHTML = '<option value="">All Cities</option>' + fcState.cities.map(c => '<option value="' + esc(c) + '">' + esc(c) + '</option>').join('');
+    $('fcHorizon').value = 8;
+    $('fcModel').value = 'auto';
+    $('fcBootstrap').value = 2000;
+    await runForecast();
+  } catch (err) {
+    setError('Failed to load forecast: ' + (err && err.message ? err.message : 'network error'));
+  } finally { setLoading(false); }
+}
+
+async function runForecast(){
+  setLoading(true); setError('');
+  try {
+    const payload = {
+      target: $('fcTarget').value,
+      horizon: parseInt($('fcHorizon').value) || 8,
+      model: $('fcModel').value,
+      city: $('fcCity').value || null,
+      n_bootstrap: parseInt($('fcBootstrap').value) || 2000,
+    };
+    const resp = await fetch('/api/forecast/run', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+    const data = await resp.json();
+    if (data.error) throw new Error(data.error);
+    fcState.result = data;
+    renderForecast(data);
+    const compResp = await fetch('/api/forecast/model-comparison?target=' + encodeURIComponent(payload.target) + '&horizon=' + payload.horizon + (payload.city ? '&city=' + encodeURIComponent(payload.city) : ''));
+    const comp = await compResp.json();
+    renderModelComparison(comp);
+  } catch (err) {
+    setError('Forecast failed: ' + (err && err.message ? err.message : 'network error'));
+  } finally { setLoading(false); }
+}
+
+function resetForecastDefaults(){
+  $('fcTarget').value = 'gmv';
+  $('fcHorizon').value = 8;
+  $('fcModel').value = 'auto';
+  $('fcCity').value = '';
+  $('fcBootstrap').value = 2000;
+  runForecast();
+}
+
+function renderKPIs(data){
+  const cards = [
+    ['Latest Actual', fmtInr(data.last_actual) + ' (W' + data.last_actual_week + ')'],
+    ['Forecast Next Period', fmtInr(data.forecast_next_period)],
+    ['Forecast Horizon-End', fmtInr(data.forecast_horizon_end)],
+    ['Direction', data.forecast_direction.charAt(0).toUpperCase() + data.forecast_direction.slice(1)],
+    ['Model Used', data.model_used.toUpperCase()],
+    ['Observations', data.n_observations + ' weeks'],
+  ];
+  $('fcKpis').innerHTML = cards.map(([l,v]) =>
+    '<div class="card" style="background:#f9fafb;"><div class="label">' + esc(l) + '</div><div class="val">' + esc(v) + '</div></div>').join('');
+}
+
+function renderForecastChart(data){
+  const hist = data.historical;
+  const fc = data.forecast;
+  const width = 920, height = 300, padL = 70, padR = 50, padT = 30, padB = 42;
+  const allX = hist.map(d => d.week).concat(fc.map(d => d.week));
+  const allY = hist.map(d => d.value).concat(fc.map(d => d.value), fc.map(d => d.lo95), fc.map(d => d.hi95));
+  const minX = Math.min(...allX), maxX = Math.max(...allX);
+  const minY = Math.min(...allY), maxY = Math.max(...allY);
+  const rangeY = maxY - minY || 1;
+  const x = w => padL + ((w - minX) / (maxX - minX || 1)) * (width - padL - padR);
+  const y = v => padT + (maxY - v) / rangeY * (height - padT - padB);
+  const band95 = fc.map(d => '<rect x="' + (x(d.week) - 6) + '" y="' + y(d.hi95) + '" width="12" height="' + Math.max(1, y(d.lo95) - y(d.hi95)) + '" fill="#fecaca" rx="2"/>').join('');
+  const band80 = fc.map(d => '<rect x="' + (x(d.week) - 4) + '" y="' + y(d.hi80) + '" width="8" height="' + Math.max(1, y(d.lo80) - y(d.hi80)) + '" fill="#fcd34d" rx="2"/>').join('');
+  const histPts = hist.map(d => x(d.week) + ',' + y(d.value)).join(' ');
+  const fcPts = fc.map(d => x(d.week) + ',' + y(d.value)).join(' ');
+  const connector = hist.length && fc.length ? hist[hist.length - 1].week + ',' + y(hist[hist.length - 1].value) + ' ' + fc[0].week + ',' + y(fc[0].value) : '';
+  let histLine = '', fcLine = '';
+  if (histPts) histLine = '<polyline points="' + histPts + '" fill="none" stroke="#2563eb" stroke-width="2.5"/>';
+  if (fcPts) fcLine = '<polyline points="' + (connector ? connector + ' ' : '') + fcPts + '" fill="none" stroke="#b45309" stroke-width="2.5" stroke-dasharray="6,4"/>';
+  const yTicks = 5;
+  let grid = '', yaxis = '';
+  for (let i = 0; i <= yTicks; i++){
+    const v = minY + (maxY - minY) * (i / yTicks);
+    const yy = y(v);
+    grid += '<line x1="' + padL + '" y1="' + yy + '" x2="' + (width - padR) + '" y2="' + yy + '" stroke="#e5e7eb" stroke-dasharray="3,3"/>';
+    yaxis += '<text x="' + (padL - 8) + '" y="' + (yy + 4) + '" text-anchor="end" font-size="10" fill="#6b7280">' + fmtInr(v).replace(/\\u20b9/g,'') + '</text>';
+  }
+  let xaxis = '';
+  const xTicks = hist.length > 0 ? [hist[0].week, hist[Math.floor(hist.length/2)].week, hist[hist.length-1].week, fc[fc.length-1].week] : [];
+  xTicks.forEach(w => {
+    xaxis += '<text x="' + x(w) + '" y="' + (height - padB + 16) + '" text-anchor="middle" font-size="10" fill="#6b7280">W' + w + '</text>';
+    xaxis += '<line x1="' + x(w) + '" y1="' + (height - padB) + '" x2="' + x(w) + '" y2="' + (height - padB + 4) + '" stroke="#9ca3af" stroke-width="1"/>';
+  });
+  $('fcChart').innerHTML =
+    '<svg role="img" aria-label="Forecast with prediction intervals" viewBox="0 0 ' + width + ' ' + (height + 30) + '" style="width:100%;height:auto;background:#fff;border-radius:8px;border:1px solid #e5e7eb;">'
+    + '<defs><clipPath id="plot"><rect x="' + padL + '" y="' + padT + '" width="' + (width - padL - padR) + '" height="' + (height - padT - padB) + '"/></clipPath></defs>'
+    + grid
+    + '<g clip-path="url(#plot)">' + band95 + band80 + histLine + fcLine + '</g>'
+    + yaxis + xaxis
+    + '<text x="12" y="18" font-size="12" font-weight="700" fill="#1f2937">' + esc(data.target_label) + '</text>'
+    + '<text x="12" y="36" font-size="11" fill="#6b7280">Solid = historical actuals \u2022 Orange dashed = forecast \u2022 Red band = 95% PI \u2022 Amber band = 80% PI</text>'
+    + '</svg>';
+}
+
+function renderSummary(data){
+  const u = data.uncertainty;
+  $('fcSummary').innerHTML =
+    '<div style="display:flex;gap:16px;flex-wrap:wrap;">'
+    + '<div class="card" style="background:#f9fafb;padding:10px;"><div class="label">Latest Actual (' + esc(data.target_label) + ')</div><div class="val">' + fmtInr(data.last_actual) + '</div><div class="sub-note">Week ' + data.last_actual_week + '</div></div>'
+    + '<div class="card" style="background:#f9fafb;padding:10px;"><div class="label">Next-Period Forecast</div><div class="val">' + fmtInr(data.forecast_next_period) + '</div><div class="sub-note">Week ' + (data.last_actual_week + 1) + '</div></div>'
+    + '<div class="card" style="background:#f9fafb;padding:10px;"><div class="label">Horizon-End Forecast</div><div class="val">' + fmtInr(data.forecast_horizon_end) + '</div><div class="sub-note">Week ' + (data.last_actual_week + data.horizon) + '</div></div>'
+    + '<div class="card" style="background:#f9fafb;padding:10px;"><div class="label">Forecast Direction</div><div class="val" style="font-size:18px;">' + esc(data.forecast_direction.charAt(0).toUpperCase() + data.forecast_direction.slice(1)) + '</div><div class="sub-note">over ' + data.horizon + ' weeks</div></div>'
+    + '<div class="card" style="background:#f9fafb;padding:10px;"><div class="label">Model</div><div class="val">' + esc(data.model_used) + '</div><div class="sub-note">' + esc(data.forecast_direction) + ' trajectory</div></div>'
+    + '<div class="card" style="background:#f9fafb;padding:10px;"><div class="label">Uncertainty (PI width at horizon end)</div><div class="val">' + fmtInr(u.pi_95_width_at_h) + '</div><div class="sub-note">95% PI \u2192 ' + fmtInr(u.pi_80_width_at_h) + ' 80% PI</div></div>'
+    + '</div>';
+}
+
+function renderEval(data){
+  const cv = data.rolling_origin_cv || {};
+  const ins = data.in_sample || {};
+  $('fcEval').innerHTML =
+    '<table>'
+    + '<tr><th>Metric</th><th>In-Sample Fit</th><th>Rolling-Origin CV (' + (cv.n_folds || 0) + ' folds)</th></tr>'
+    + '<tr><td>MAE</td><td class="num">' + fmtNum(ins.mae) + '</td><td class="num">' + fmtNum(cv.mae) + '</td></tr>'
+    + '<tr><td>RMSE</td><td class="num">' + fmtNum(ins.rmse) + '</td><td class="num">' + fmtNum(cv.rmse) + '</td></tr>'
+    + '<tr><td>sMAPE (%)</td><td class="num">' + fmtNum(ins.smape) + '</td><td class="num">' + fmtNum(cv.smape) + '</td></tr>'
+    + '<tr><td colspan="3" style="font-size:12px;color:#6b7280;">Rolling-origin: train on expanding prefix, forecast ' + data.horizon + '-week ahead; MAE/RMSE/sMAPE averaged across folds. sMAPE uses a symmetric zero-safe denominator.</td></tr>'
+    + '</table>';
+}
+
+function renderModelComparison(comp){
+  if (!comp || comp.error) {
+    $('fcModelComparison').innerHTML = '<div class="sub-note">Model comparison unavailable: ' + esc(comp && comp.error ? comp.error : '') + '</div>';
+    return;
+  }
+  const models = comp.models || {};
+  const rows = Object.entries(models).map(([name, r]) => {
+    if (!r || r.error) return '<tr><td>' + esc(name) + '</td><td colspan="4" class="sub-note">' + esc(r && r.error ? r.error : '') + '</td></tr>';
+    return '<tr>'
+      + '<td>' + esc(name) + '</td>'
+      + '<td class="num">' + (r.mae != null ? fmtNum(r.mae) : '\\u2014') + '</td>'
+      + '<td class="num">' + (r.rmse != null ? fmtNum(r.rmse) : '\\u2014') + '</td>'
+      + '<td class="num">' + (r.smape != null ? fmtNum(r.smape) : '\\u2014') + '</td>'
+      + '<td class="num">' + r.n_folds + ' folds</td>'
+      + '</tr>';
+  }).join('');
+  $('fcModelComparison').innerHTML =
+    '<div style="font-size:12px;color:#6b7280;margin-bottom:6px;">Selected model: <strong>' + esc(comp.selected || 'none') + '</strong> (lowest CV RMSE; ties broken by interpretability)</div>'
+    + '<table><tr><th>Model</th><th>MAE</th><th>RMSE</th><th>sMAPE (%)</th><th>Folds</th></tr>' + rows + '</table>';
+}
+
+function renderForecast(data){
+  renderKPIs(data);
+  renderForecastChart(data);
+  renderSummary(data);
+  renderEval(data);
+  $('fcInterpretation').innerHTML = esc(data.interpretation);
+}
+
+loadForecast();
+"""

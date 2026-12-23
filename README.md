@@ -133,6 +133,17 @@ curl -s -X POST http://localhost:8000/api/ask \
 
 ---
 
+## 6. Bonus Analytics Pages
+
+Two independent, navigable analytical pages are integrated into the existing FastAPI application (no new application, database, or deployment; public access without login):
+
+- **Budget Optimizer** (`GET /budget-optimizer`, `POST /api/optimizer/run`, `GET /api/optimizer/summary`): a scenario-based constrained budget allocation simulator that recommends how to reallocate Boost budget across the 411 campaigns to maximize estimated incremental GMV rather than attributed ROAS. Because the dataset provides only portfolio-level causal incrementality (CS-DiD iROAS ~0.98x, 95% CI [0.70x, 1.26x]) and no campaign-level causal estimates, campaign-level attributed returns are deflated to a causal scale using the portfolio ratio and explicitly labelled as an approximation. Includes KPIs, optimization controls (total budget, max increase/decrease, min allocation, objective, city filter), current-vs-recommended charts, allocation table, scenario comparison, sensitivity analysis, and assumptions/limitations.
+- **Forecast & Uncertainty** (`GET /forecast-uncertainty`, `POST /api/forecast/run`, `GET /api/forecast/summary`, `GET /api/forecast/model-comparison`): weekly forecasting of delivered GMV, orders, or ad spend with 80% and 95% prediction intervals. Built on the validated `mart_daily_metrics` mart (26 weekly observations, 6 Apr – 4 Oct 2026). Because the series is too short for reliable seasonal estimation, Naive/Drift/SES/Holt are compared by rolling-origin cross-validation and the best is selected; prediction intervals come from a centred residual-bootstrap. Forecasts are descriptive extrapolations, not causal estimates.
+
+Both pages are reachable from the primary navigation sidebar under "Decision Intelligence" and share the existing dashboard design system.
+
+---
+
 ## 5. Self-Sufficient Docker & Render Deployment
 
 The `Dockerfile` is completely self-sufficient and does **not** rely on host volume mounts or custom Render build commands:
@@ -150,7 +161,7 @@ For step-by-step cloud deployment instructions on **Render**, see [docs/DEPLOYME
 
 ---
 
-## 6. Repository Documentation Map
+## 7. Repository Documentation Map
 
 - [AGENTS.md](AGENTS.md) — Operating principles and exact `/api/ask` contract
 - [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md) — Assessment requirements and scoring rubric

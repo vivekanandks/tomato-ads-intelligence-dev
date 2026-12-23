@@ -1,0 +1,110 @@
+"""Tests for the Budget Optimizer analytical module.
+
+Covers:
+  - Budget constraint enforcement / total allocation reconciliation
+  - Per-campaign minimum and maximum constraints
+  - Invalid input handling
+  - Reproducibility (deterministic output)
+  - Scenario comparison across objectives
+  - No fabricated campaign-level causal returns (uses portfolio-level CS-DiD only)
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from app.api import optimizer
+
+TOTAL_BUDGET = 21395200.0  # sum of scheduled flight budgets (daily_budget x duration)
+
+
+def _baseline():
+    return optimizer.fetch_campaign_baseline()
+
+
+def test_budget_constraint_enforcement():
+    """Total proposed allocation must equal the available budget (reconciled)."""
+    base = _baseline()
+    total = float(base["allocated_budget"].sum())
+    res = optimizer.run_optimization(
+        total_budget=total, objective="maximize_incremental_gmv"
+    )
+    k = res["kpis"]
+    assert abs(k["proposed_allocation"] - total) < 1.0
+    assert abs(k["proposed_allocation"] - k["total_available_budget"]) < 1.0
+
+
+def test_min_and_max_constraints():
+    """Every campaign stays within [current*(1-max_dec), current*(1+max_inc)]."""
+    base = _baseline()
+    total = float(base["allocated_budget"].sum())
+    cur = dict(zip(base["campaign_id"], base["allocated_budget"]))
+    res = optimizer.run_optimization(
+        total_budget=total,
+        max_increase_pct=0.20,
+        max_decrease_pct=0.20,
+        min_allocation=0.0,
+    )
+    for row in res["allocation_table"]:
+        cb = cur[row["campaign_id"]]
+        assert row["recommended_budget"] <= cb * 1.20 + 1e-6
+        assert row["recommended_budget"] >= cb * 0.80 - 1e-6
+        assert row["recommended_budget"] >= 0.0
+
+
+def test_min_allocation_floor():
+    """No campaign falls below the absolute minimum allocation (feasible floor)."""
+    res = optimizer.run_optimization(
+        total_budget=TOTAL_BUDGET, min_allocation=10000.0
+    )
+    for row in res["allocation_table"]:
+        assert row["recommended_budget"] >= 10000.0 - 1e-6
+
+
+def test_invalid_input_handling():
+    with pytest.raises(ValueError):
+        optimizer.run_optimization(total_budget=-100.0)
+    with pytest.raises(ValueError):
+        optimizer.run_optimization(total_budget=100.0, objective="bogus")
+    with pytest.raises(ValueError):
+        optimizer.run_optimization(total_budget=100.0, max_increase_pct=5.0)
+    with pytest.raises(ValueError):
+        optimizer.run_optimization(total_budget=100.0, response_alpha=2.0)
+
+
+def test_reproducibility():
+    """Same inputs produce identical outputs (deterministic, no RNG drift)."""
+    r1 = optimizer.run_optimization(total_budget=TOTAL_BUDGET)
+    r2 = optimizer.run_optimization(total_budget=TOTAL_BUDGET)
+    assert r1["kpis"] == r2["kpis"]
+    assert r1["allocation_table"] == r2["allocation_table"]
+    assert r1["scenarios"] == r2["scenarios"]
+
+
+def test_scenario_comparison():
+    """All four objectives are evaluated and exactly one is selected."""
+    res = optimizer.run_optimization(total_budget=TOTAL_BUDGET)
+    objs = {s["objective"] for s in res["scenarios"]}
+    assert objs == set(optimizer.OBJECTIVES)
+    selected = [s for s in res["scenarios"] if s["is_selected"]]
+    assert len(selected) == 1
+    assert selected[0]["objective"] == res["objective"]
+
+
+def test_city_filter_scopes_campaigns():
+    res = optimizer.run_optimization(total_budget=TOTAL_BUDGET, city="Pune")
+    assert res["city"] == "Pune"
+    for row in res["allocation_table"]:
+        assert row["city"] == "Pune"
+
+
+def test_no_fabricated_campaign_level_causal_returns():
+    """Campaign-level returns are deflated from attributed via the portfolio
+    causal/attributed ROAS ratio (never presented as campaign-level causal)."""
+    res = optimizer.run_optimization(total_budget=TOTAL_BUDGET)
+    cal = res["calibration"]
+    assert cal["portfolio_causal_iroas"] < cal["portfolio_attributed_roas"]
+    assert 0.0 < cal["causal_deflator_delta"] < 1.0
+    # Uncertainty band is propagated from the portfolio iROAS 95% CI.
+    lo, hi = res["kpis"]["est_incremental_gmv_ci_low"], res["kpis"]["est_incremental_gmv_ci_high"]
+    assert lo < res["kpis"]["est_incremental_gmv_proposed"] < hi

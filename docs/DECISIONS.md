@@ -164,6 +164,30 @@ rationale. This file is updated whenever a decision is made or reversed.
 **Date:** 23 Dec 2026
 **Status:** Experimental (pending review; not adopted on the main feature branch)
 
+## Decision D-021: Budget Optimizer (bonus analytics page)
+**Decision:** Implement a scenario-based constrained budget allocation simulator (page: `/budget-optimizer`, API: `/api/optimizer/run`, `/api/optimizer/summary`).
+- Campaign-level causal/incremental estimates are **not available** in this dataset; incrementality is estimated only at the portfolio level via Callaway–Sant'Anna DiD (iROAS ~0.98x, 95% CI [0.70x, 1.26x], `analysis/03_incrementality/incrementality_summary.json`). Campaign-level returns are therefore taken from **attributed** (descriptive 24h last-click) GMV and spend, deflated to a causal scale using the portfolio causal/attributed ROAS ratio (~0.32x), and explicitly labelled as an approximation, never as campaign-level causal.
+- Because a single spend/return observation per campaign cannot support reliable marginal-response estimation, the optimizer is a **scenario-based allocation model** (not a proven optimum). The default objective uses an illustrative square-root diminishing-returns response curve (alpha = 0.5): est. incremental GMV = G_i × delta × (b / spend_ref_i)^0.5. Other objectives: attributed-ROAS-weighted (descriptive), equal split, causal break-even (iROAS >= 1.0x).
+- Constraints: total budget, per-campaign max increase / max decrease, absolute minimum allocation; allocation reconciled exactly to the budget via water-filling (deterministic, numpy-only; no scipy dependency).
+- Uncertainty propagated from the portfolio iROAS 95% CI to an est. incremental GMV band; campaign-level CIs are not statistically identified.
+- All DB access read-only DuckDB; no new application, database, or deployment.
+**Rationale:** Honors D-010 (attributed vs incremental separation) and the "never fabricate campaign-level causal estimates" constraint while still delivering a decision-support simulator with transparent assumptions and limitations.
+**Source:** `app/api/optimizer.py`, `tests/test_optimizer.py`.
+**Date:** 23 Dec 2026
+**Status:** Adopted
+
+## Decision D-022: Forecast & Uncertainty (bonus analytics page)
+**Decision:** Implement a weekly forecasting page (page: `/forecast-uncertainty`, API: `/api/forecast/run`, `/api/forecast/summary`, `/api/forecast/model-comparison`) with quantified uncertainty.
+- Historical weekly series built from the validated `mart_daily_metrics × int_dates` mart: 26 weekly observations (6 Apr – 4 Oct 2026) for GMV, delivered orders, and ad spend.
+- Because ~26 weeks is too short to estimate seasonality reliably, seasonal ETS / SARIMA are **not used**. Candidate models: Naive (random walk), Drift, Simple Exponential Smoothing (SES), Holt's linear trend — implemented in numpy only (no statsmodels/scipy dependency).
+- Model selection by rolling-origin time-series cross-validation on MAE / RMSE / sMAPE; ties broken by interpretability (simpler model preferred). Never automatically the most complex model.
+- Prediction intervals (80% and 95%) computed by a centred residual-bootstrap (resampled in-sample residuals added to the deterministic point forecast), explicitly distinguished from confidence intervals. Forecasts are descriptive extrapolations, **not causal estimates**.
+- All DB access read-only DuckDB; no new application, database, or deployment.
+**Rationale:** Selects the model on out-of-sample predictive performance, documents the small-sample limitation, and provides defensible, clearly-labelled uncertainty.
+**Source:** `app/api/forecast.py`, `tests/test_forecast.py`.
+**Date:** 23 Dec 2026
+**Status:** Adopted
+
 ## Pending Decisions
 
 | # | Decision Needed | Impact | Status |

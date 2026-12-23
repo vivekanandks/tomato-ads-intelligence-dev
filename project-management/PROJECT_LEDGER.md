@@ -55,7 +55,7 @@ Submission deadline: 27 December 2026, 11:59 PM IST.
 - M7 (Deployment Config + Executive PDF): COMPLETE — self-bootstrapping `Dockerfile` + `scripts/bootstrap_db.py` (SHA-256 + ZIP/CSV verification, `run_pipeline.py` build, temp raw file removal, active 14-table `/health` verification), `Procfile`, `docs/DEPLOYMENT.md` (`D-017`/`D-019`), and 2-page PDF (`docs/Tomato_Ads_Executive_Readout.pdf`) served directly at `GET /executive-readout.pdf`.
 - M8 (Final Verification): COMPLETE locally — `pytest.ini` added, `README.md` finalized, obsolete M0 scratch scripts removed, standalone Docker container validated in both DB-present and DB-missing startup scenarios; ready for Render connection and incognito link verification.
 
-Overall project progress: ~95% (only external Render deploy + final commit/submission remain)
+Overall project progress: ~95% mandatory (M0–M8 complete) + two bonus analytics pages implemented (Budget Optimizer, Forecast & Uncertainty); only external Render deploy + final commit/submission remain.
 
 ---
 
@@ -230,13 +230,17 @@ The metric_spec.md explicitly flags: which revenue (GMV), which attribution wind
 | 23 Dec | Priority 0–3 CI, M6 Eval & Walkthrough Baseline | Hardened `bootstrap_db.py` ZIP containment (`Path.is_relative_to`), added GitHub Actions CI (`.github/workflows/ci.yml`), expanded M6 evaluation to 32 questions across 7 explicit dimensions (`32/32 = 100.0%`), and authored `docs/WALKTHROUGH_NOTES.md`; verified `225/225` pytest passing and committed locally on `feature/complete-platform-m2-m8` (`e02d4e8`, unpushed) |
 | 23 Dec | Experimental Hybrid Nemotron AI Analyst & Dashboard Reconciliation | On isolated branch `experiment/nemotron-hybrid-ai-analyst` (`D-020`): implemented feature-flagged (`AI_ANALYST_LLM_ENABLED=false` default) Two-Pass Governed Nemotron 3.5 layer (`app/api/nemotron_reasoner.py`), semantic SQL governance + DuckDB read-only `EXPLAIN` binder check (`app/api/sql_guard.py`), untrusted history sanitization, secret redaction, Causal iROAS CI primary/sensitivity labeling (`[0.70x, 1.26x]` restaurant-clustered vs `[0.79x, 1.18x]` city-clustered), Ad Spend reconciliation (`₹7,774,394.02` total billed vs `₹7,770,833.48` in-flight + `₹3,560.54` out-of-flight), and surgical UI refinements (`AI Analyst — Read-Only Semantic Analytics`); verified `300/300` pytest, `32/32` M6 deterministic eval, and `16/16` live hybrid evaluation |
 | 23 Dec | Final Targeted Review on Experimental Branch (Priorities 1–5) | Hardened Pass-2 statistical prose validation (`validate_statistical_explanation`, distinguishing `iROAS = 0.0x` zero effect from `iROAS = 1.0x` gross GMV break-even and blocking unsupported descriptive significance / observational causation claims), closed advanced SQL governance bypass vectors (comma-joins, quoted identifiers, recursive CTEs, pass-through CTE/subquery multi-fact fan-out, nested ratio/GMV/viewable-CTR expressions, tainted attributed CTEs), added session-only in-memory conversational follow-up UI (`#conversationThread`, `#followUpInput`, **Clear conversation**, loading/error protection, zero browser/backend storage), and tightened 14-category evaluation to separate direct Nemotron responses (`13/13` direct, `0` fallbacks, `10/10` SQL governance & cell-by-cell DuckDB re-execution) from pre-LLM blocks (`1/1`) and simulated resilience fallbacks (`2/2`); verified `332/332` pytest (`225` baseline + `107` experimental) and `32/32` M6 deterministic eval |
+| 23 Dec | Bonus: Budget Optimizer page + API | Scenario-based constrained allocation simulator; scenario comparison, sensitivity, CI propagation from portfolio iROAS CI; deterministic numpy-only optimizer; 24 new tests passing | app/api/optimizer.py, tests/test_optimizer.py |
+| 23 Dec | Bonus: Forecast & Uncertainty page + API | Rolling-origin CV model selection (auto = Drift), centred residual-bootstrap 80%/95% prediction intervals; deterministic numpy-only; 24 new tests passing | app/api/forecast.py, tests/test_forecast.py |
+| 23 Dec | Bonus: Navigation integration + frontend pages | Both pages in primary navigation sidebar; homepage nav links; existing dashboards/AI Analyst/executive PDF unchanged | app/api/main.py, tests/test_bonus_pages.py |
 
 ---
 
 ## Next Actionable Steps
 
-1. **Next:** Deploy containerized FastAPI service to Render using `Dockerfile` and `docs/DEPLOYMENT.md`.
-2. **Then:** Verify public dashboard, `POST /api/ask`, and executive PDF links in an incognito/private browser window.
-3. **Final:** Complete assessment submission ahead of 27 December 2026, 11:59 PM IST.
+1. **Next:** Verify the two bonus analytics pages (Budget Optimizer, Forecast & Uncertainty) load and call their API endpoints correctly; run the full regression suite (356 tests passing).
+2. **Then:** Deploy containerized FastAPI service to Render using `Dockerfile` and `docs/DEPLOYMENT.md`.
+3. **Then:** Verify public dashboard, bonus pages, `POST /api/ask`, and executive PDF links in an incognito/private browser window.
+4. **Final:** Complete assessment submission ahead of 27 December 2026, 11:59 PM IST.
 
 **Last updated:** 23 December 2026
